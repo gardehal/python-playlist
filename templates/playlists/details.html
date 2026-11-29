@@ -9,7 +9,7 @@
     <p>Sort order: {{ playlist.sortOrder }}</p>
     <p>Favorite: {{ playlist.favorite }}</p>
     <p>AllowDuplicates: {{ playlist.allowDuplicates }}</p>
-    <p>QueueStream count: {{ playlist.streamIds|length }}</p>
+    <p>QueueStream count: <span id="queue-stream-count">{{ playlist.streamIds|length }}</span></p>
     <p>StreamSource count: {{ playlist.streamSourceIds|length }}</p>
     <p>LastWatchedIndex: {{ playlist.lastWatchedIndex }}</p>
     <p>Added: {{ playlist.added }}</p>
@@ -85,74 +85,66 @@
         </div>
     </div>
     
-    <h1>QueueStreams in {{ playlist.name }}</h1>
-    <hr>
-    {% if not enumerateQueueStreams %}
-        No QueueStreams
-    {% else %}
-        <table>
-            <tr>
-                <th>Index</th>
-                <th>Details</th>
-                <th>Source</th>
-                <th>Play from here</th>
-                <th>Watched?</th>
-                <th>Toggle watched</th>
-            </tr>
-            {% for i, queueStream in enumerateQueueStreams %}
-                <tr>
-                    <td>{{ i }}</td>
-                    <td><a href="{{ url_for("queueStreamsDetails", id=queueStream.id) }}">{{ queueStream.name }}</a></td>
-                    <td>
-                        {% if queueStream.streamSourceId %}
-                            <a href="{{ url_for('streamSourcesDetails', id=queueStream.streamSourceId) }}">{{ queueStream.streamSourceName or 'No Name' }}</a>
-                        {% else %}
-                            {{ queueStream.streamSourceName or '' }}
-                        {% endif %}
-                    </td>
-                    <td><a href="{{ url_for("play", playlistId=playlist.id, index=i) }}">Play from here</a></td>
-                    <td>{{ 'Yes' if queueStream.watched else '' }}</td>
-                    <td class="btn">
-                        <a href="#" class="toggle-watched" data-playlist-id="{{ playlist.id }}" data-stream-id="{{ queueStream.id }}">
-                            {{ '🙈' if queueStream.watched else '👁️' }}
-                        </a>
-                    </td>
-                </tr>
-            {% endfor %}
-        </table>
-    {% endif %}
+    <div id="queue-streams-section" data-playlist-id="{{ playlist.id }}"
+         data-refresh-url="{{ url_for('playlistQueueStreams', id=playlist.id) }}">
+        {% include 'playlists/_queue_streams.html' %}
+    </div>
 
     <script>
-        document.querySelectorAll('.toggle-watched').forEach(button => {
-            button.addEventListener('click', async (e) => {
-                e.preventDefault();
-                const playlistId = button.dataset.playlistId;
-                const streamId = button.dataset.streamId;
-                const url = `/playlist/${playlistId}/toggle_watched/${streamId}`;
+        const queueStreamsSection = document.getElementById('queue-streams-section');
 
-                try {
-                    const response = await fetch(url, {
-                        method: 'POST',
-                        headers: {
-                            'X-CSRFToken': '{{ csrf_token() }}'
-                        }
-                    });
-                    const data = await response.json();
+        document.addEventListener('playlist-fetch-completed', async event => {
+            if (event.detail.playlistId !== queueStreamsSection.dataset.playlistId) {
+                return;
+            }
 
-                    if (data.success) {
-                        button.innerHTML = data.watched ? '✅' : '👁️';
-                        // Update the "Watched?" column text as well
-                        const row = button.closest('tr');
-                        const watchedTd = row.querySelector('td:nth-child(5)');
-                        watchedTd.innerText = data.watched ? 'Yes' : '';
-                    } else {
-                        alert('Error toggling watched state: ' + data.error);
-                    }
-                } catch (err) {
-                    console.error('Error:', err);
-                    alert('An error occurred while toggling watched state.');
+            try {
+                const response = await fetch(queueStreamsSection.dataset.refreshUrl, { cache: 'no-store' });
+                if (!response.ok) {
+                    throw new Error('Could not refresh playlist rows.');
                 }
-            });
+                const data = await response.json();
+                if (typeof data.html !== 'string' || !Number.isInteger(data.count)) {
+                    throw new Error('Invalid playlist rows response.');
+                }
+                queueStreamsSection.innerHTML = data.html;
+                document.getElementById('queue-stream-count').textContent = data.count;
+            } catch (error) {
+                showToast('Could not refresh playlist rows. Reload the page to see the latest items.', 'warning');
+            }
+        });
+
+        queueStreamsSection.addEventListener('click', async event => {
+            const button = event.target.closest('.toggle-watched');
+            if (!button || !queueStreamsSection.contains(button)) {
+                return;
+            }
+            event.preventDefault();
+            const playlistId = button.dataset.playlistId;
+            const streamId = button.dataset.streamId;
+            const url = `/playlist/${encodeURIComponent(playlistId)}/toggle_watched/${encodeURIComponent(streamId)}`;
+
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRFToken': '{{ csrf_token() }}'
+                    }
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    button.textContent = data.watched ? '🙈' : '👁️';
+                    const row = button.closest('tr');
+                    const watchedTd = row.querySelector('td:nth-child(5)');
+                    watchedTd.textContent = data.watched ? 'Yes' : '';
+                } else {
+                    alert('Error toggling watched state: ' + data.error);
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('An error occurred while toggling watched state.');
+            }
         });
     </script>
     <h1>StreamSources in {{ playlist.name }}</h1>

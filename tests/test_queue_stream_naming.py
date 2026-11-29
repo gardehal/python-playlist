@@ -1,6 +1,8 @@
 import unittest
 import io
 import os
+import shutil
+import subprocess
 import tempfile
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -165,6 +167,11 @@ class QueueStreamNamingTests(unittest.TestCase):
         self.assertIn(b'id="fetch-playlist"', response.data)
         self.assertIn(b'data-playlist-id="playlist-audio"', response.data)
         self.assertIn(b'id="fetch-playlist"', response.data)
+        self.assertIn(b'id="queue-stream-count">1</span>', response.data)
+        self.assertIn(b'data-refresh-url="/playlists/playlist-audio/queue-streams"', response.data)
+        self.assertIn(b'data-stream-id="stream-1"', response.data)
+        self.assertIn(b"queueStreamsSection.addEventListener('click'", response.data)
+        self.assertIn(b"playlist-fetch-completed", response.data)
         self.assertIn(b'class="toast-container position-fixed top-0 end-0 p-3"', response.data)
         self.assertIn(b"sessionStorage.setItem(fetchTaskStorageKey", response.data)
         self.assertIn(b"resumeActiveFetches", response.data)
@@ -186,6 +193,136 @@ class QueueStreamNamingTests(unittest.TestCase):
         self.assertIn(b'name="artist" type="text" value="Source Artist"', response.data)
         self.assertIn(b'name="year" type="number"', response.data)
         self.assertIn(b'name="genre" type="text"', response.data)
+
+    def test_playlist_queue_streams_returns_fresh_rows_and_count(self):
+        import server
+
+        server.app.config.update(TESTING=True)
+        playlist = Playlist(name="Playlist", streamIds=["stream-1", "stream-2"], id="playlist-refresh")
+        streams = [
+            QueueStream(name="First", id="stream-1"),
+            QueueStream(name="Second <track>", id="stream-2"),
+        ]
+        details = SimpleNamespace(playlist=playlist, queue_streams=streams, stream_sources=[])
+        with patch.object(server, "getPlaylistDetailsUseCase", SimpleNamespace(execute=lambda playlist_id: details)):
+            with server.app.test_client() as client:
+                response = client.get("/playlists/playlist-refresh/queue-streams")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["count"], 2)
+        self.assertIn("Second &lt;track&gt;", response.json["html"])
+        self.assertIn('/play/playlist-refresh?index=1', response.json["html"])
+        self.assertIn('data-stream-id="stream-2"', response.json["html"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required to exercise the page JavaScript")
+    def test_playlist_refresh_javascript_updates_rows_and_delegated_toggle(self):
+        import server
+
+        server.app.config.update(TESTING=True)
+        playlist = Playlist(name="Playlist", streamIds=[], streamSourceIds=[], id="playlist-refresh")
+        details = SimpleNamespace(playlist=playlist, queue_streams=[], stream_sources=[])
+        with patch.object(server, "getPlaylistDetailsUseCase", SimpleNamespace(execute=lambda playlist_id: details)):
+            with server.app.test_client() as client:
+                page = client.get("/playlists/playlist-refresh").get_data(as_text=True)
+
+        script = "const queueStreamsSection =" + page.split("const queueStreamsSection =", 1)[1].split("</script>", 1)[0]
+        harness = r"""
+const assert = require('node:assert/strict');
+const listeners = {};
+const warnings = [];
+const calls = [];
+const countElement = { textContent: '0' };
+const section = {
+    dataset: { playlistId: 'playlist-refresh', refreshUrl: '/rows' },
+    innerHTML: 'old rows',
+    addEventListener(name, callback) { listeners[name] = callback; },
+    contains(button) { return button === toggleButton; }
+};
+const watchedCell = { textContent: '' };
+const row = { querySelector() { return watchedCell; } };
+const toggleButton = {
+    dataset: { playlistId: 'playlist-refresh', streamId: 'stream-2' },
+    textContent: '',
+    closest(selector) { return selector === 'tr' ? row : this; }
+};
+global.document = {
+    getElementById(id) { return id === 'queue-streams-section' ? section : countElement; },
+    addEventListener(name, callback) { listeners[name] = callback; }
+};
+global.showToast = (message, category) => warnings.push({ message, category });
+global.alert = message => { throw new Error(message); };
+let response = { ok: true, json: async () => ({ html: 'new rows', count: 2 }) };
+global.fetch = async (url, options) => { calls.push({ url, options }); return response; };
+"""
+        checks = r"""
+(async () => {
+    await listeners['playlist-fetch-completed']({ detail: { playlistId: 'another-playlist' } });
+    assert.equal(calls.length, 0);
+    await listeners['playlist-fetch-completed']({ detail: { playlistId: 'playlist-refresh' } });
+    assert.equal(section.innerHTML, 'new rows');
+    assert.equal(countElement.textContent, 2);
+    assert.equal(calls[0].url, '/rows');
+    response = { ok: false };
+    await listeners['playlist-fetch-completed']({ detail: { playlistId: 'playlist-refresh' } });
+    assert.equal(section.innerHTML, 'new rows');
+    assert.equal(warnings[0].category, 'warning');
+    response = { ok: true, json: async () => ({ success: true, watched: true }) };
+    let prevented = false;
+    await listeners.click({ target: toggleButton, preventDefault() { prevented = true; } });
+    assert.equal(prevented, true);
+    assert.equal(watchedCell.textContent, 'Yes');
+    assert.equal(calls[2].url, '/playlist/playlist-refresh/toggle_watched/stream-2');
+    assert.equal(calls[2].options.method, 'POST');
+    response = { ok: true, json: async () => ({ success: true, watched: false }) };
+    await listeners.click({ target: toggleButton, preventDefault() {} });
+    assert.equal(watchedCell.textContent, '');
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+        result = subprocess.run(
+            [shutil.which("node"), "-"], input=harness + script + checks,
+            capture_output=True, text=True, encoding="utf-8", check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_playlist_queue_streams_empty_response_preserves_flashes(self):
+        import server
+
+        server.app.config.update(TESTING=True)
+        playlist = Playlist(name="Empty", streamIds=[], id="playlist-empty")
+        details = SimpleNamespace(playlist=playlist, queue_streams=[], stream_sources=[])
+        with patch.object(server, "getPlaylistDetailsUseCase", SimpleNamespace(execute=lambda playlist_id: details)):
+            with server.app.test_client() as client:
+                with client.session_transaction() as session:
+                    session["_flashes"] = [("success", "Saved")]
+                response = client.get("/playlists/playlist-empty/queue-streams")
+                with client.session_transaction() as session:
+                    self.assertEqual(session.get("_flashes"), [("success", "Saved")])
+
+        self.assertEqual(response.json["count"], 0)
+        self.assertIn("No QueueStreams", response.json["html"])
+
+    def test_playlist_queue_streams_missing_playlist_returns_404(self):
+        import server
+
+        server.app.config.update(TESTING=True)
+        with patch.object(server, "getPlaylistDetailsUseCase", SimpleNamespace(execute=lambda playlist_id: None)):
+            with server.app.test_client() as client:
+                response = client.get("/playlists/missing/queue-streams")
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_toggle_watched_returns_updated_boolean(self):
+        import server
+
+        server.app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
+        watched_states = iter([True, None])
+        with patch.object(server, "toggleWatchedUseCase", SimpleNamespace(execute=lambda stream_id: SimpleNamespace(watched=next(watched_states)))):
+            with server.app.test_client() as client:
+                watched_response = client.post("/playlist/playlist-refresh/toggle_watched/stream-1")
+                unwatched_response = client.post("/playlist/playlist-refresh/toggle_watched/stream-1")
+
+        self.assertEqual(watched_response.json, {"success": True, "watched": True})
+        self.assertEqual(unwatched_response.json, {"success": True, "watched": False})
 
 
 class DownloadNamingTests(unittest.TestCase):

@@ -145,11 +145,27 @@ def playlistsDetails(id: str):
         audioArtist=audioArtist,
     )
 
+@app.route("/playlists/<id>/queue-streams")
+def playlistQueueStreams(id: str):
+    detailsDto = getPlaylistDetailsUseCase.execute(id)
+    if not detailsDto:
+        return jsonify({"error": "Playlist not found."}), 404
+
+    queueStreams = detailsDto.queue_streams
+    return jsonify({
+        "count": len(detailsDto.playlist.streamIds),
+        "html": render_template(
+            "playlists/_queue_streams.html",
+            playlist=detailsDto.playlist,
+            enumerateQueueStreams=enumerate(queueStreams) if queueStreams else None,
+        ),
+    })
+
 @app.route("/playlist/<playlistId>/toggle_watched/<streamId>", methods=["POST"])
 def toggleWatched(playlistId: str, streamId: str):
     try:
-        toggleWatchedUseCase.execute(streamId)
-        return jsonify({"success": True})
+        queueStream = toggleWatchedUseCase.execute(streamId)
+        return jsonify({"success": True, "watched": bool(queueStream.watched)})
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
     

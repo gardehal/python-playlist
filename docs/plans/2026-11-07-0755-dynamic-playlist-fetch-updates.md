@@ -33,7 +33,7 @@ Several successful create and edit POST handlers call another view directly inst
 - [x] Add in-memory fetch task state and JSON start/status endpoints in `server.py`.
 - [x] Capture background fetch success and exceptions in task status; do not call `flash()` from the worker.
 - [x] Update Fetch new to show start, completion/result, failure, and prolonged status-network-error toasts; prevent duplicate starts and restore the control.
-- [ ] Refresh the QueueStreams section and count after successful fetch without reloading; retain working watched controls and correct row state.
+- [x] Refresh the QueueStreams section and count after successful fetch without reloading; retain watched controls and correct row state.
 - [ ] Redirect affected successful form submissions and confirmation cancels to explicit appropriate landing pages.
 - [ ] Add focused tests for task lifecycle, duplicate starts, failure/recovery, refreshed controls, and post/redirect/get navigation.
 - [ ] Verify ordinary Flask flash messages, validation errors, and non-fetch page navigation still work.
@@ -61,4 +61,5 @@ Several successful create and edit POST handlers call another view directly inst
 - First vertical slice implemented: `POST /fetch/<playlistId>` returns a task ID, while `GET /fetch/tasks/<taskId>` reports pending/running/completed/failed status and the number of new QueueStreams.
 - Fetch tasks are deduplicated per playlist, terminal task records expire after five minutes, and worker errors are logged and surfaced through status rather than Flask flash state.
 - The shared layout stores active fetch IDs in `sessionStorage` and resumes polling silently after same-tab navigation or reload. Only the page that starts a fetch shows its spinner; resumed status checks run every three seconds (backing off to five seconds after repeated failures). Completion/error appears as a separate toast that stays until dismissed, and all toasts are fixed to the viewport's top-right corner.
+- Completed fetches refresh the matching playlist's QueueStream partial and count; delegated watched controls work on replaced rows, and refresh failures retain the previous list and show a warning. Flask tests and a Node mocked-DOM test cover the response and interaction; real-browser verification remains pending.
 - Focused server/use-case and details-template tests passed; `python -m unittest discover -s tests -p "test*.py" -q` passed 85 tests. `compileall` for changed Python files and `git diff --check` also passed.

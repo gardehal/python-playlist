@@ -329,6 +329,9 @@
                         if (statusData.status === 'completed') {
                             const count = statusData.resultCount;
                             const label = count === 1 ? 'QueueStream' : 'QueueStreams';
+                            document.dispatchEvent(new CustomEvent('playlist-fetch-completed', {
+                                detail: { playlistId: taskInfo.playlistId }
+                            }));
                             await finishFetchTask(taskId, fetchToast, `Fetch completed: ${count} new ${label}.`, 'success');
                             return;
                         }

@@ -319,7 +319,6 @@ class QueueStreamUseCaseTests(unittest.TestCase):
         server_refactor.queueStreamRepository = queue_stream_repository
         server_refactor.createQueueStreamUseCase = CreateQueueStreamUseCase(queue_stream_repository)
         server_refactor.addStreamToPlaylistUseCase = AddStreamToPlaylistUseCase(playlist_repository)
-        server_refactor.playlistsDetails = lambda playlist_id: "created"
 
         with server_refactor.app.test_client() as client:
             response = client.post("/queueStreams/create/playlist-web", data={
@@ -331,9 +330,10 @@ class QueueStreamUseCaseTests(unittest.TestCase):
                 "playtimeSeconds": "320",
             })
 
-        self.assertEqual(response.data, b"created")
+        self.assertEqual(response.status_code, 303)
         self.assertEqual(len(queue_stream_repository.saved), 1)
         queue_stream = queue_stream_repository.saved[0]
+        self.assertEqual(response.headers["Location"], "/playlists/playlist-web")
         self.assertTrue(queue_stream.isWeb)
         self.assertTrue(queue_stream.backgroundContent)
         self.assertEqual(queue_stream.playtimeSeconds, 320)
@@ -356,7 +356,6 @@ class QueueStreamUseCaseTests(unittest.TestCase):
         repository.queue_streams[queue_stream.id] = queue_stream
         server_refactor.getQueueStreamDetailsUseCase = GetQueueStreamDetailsUseCase(repository)
         server_refactor.updateQueueStreamUseCase = UpdateQueueStreamUseCase(repository)
-        server_refactor.queueStreamsDetails = lambda queue_stream_id: "updated"
 
         with server_refactor.app.test_client() as client:
             response = client.post("/queueStreams/edit/queue-stream-edit", data={
@@ -371,7 +370,8 @@ class QueueStreamUseCaseTests(unittest.TestCase):
                 "remoteId": "edit123",
             })
 
-        self.assertEqual(response.data, b"updated")
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["Location"], "/queueStreams/queue-stream-edit")
         self.assertEqual(queue_stream.name, "After")
         self.assertEqual(queue_stream.uri, "https://youtube.com/watch?v=edit123")
         self.assertTrue(queue_stream.isWeb)
@@ -1586,11 +1586,11 @@ class RepositoryMaintenanceUseCaseTests(unittest.TestCase):
             queue_stream_repository,
             stream_source_repository,
         )
-        with patch.object(server_refactor, "index", return_value="purged"):
-            with server_refactor.app.test_client() as client:
-                response = client.post("/purge")
+        with server_refactor.app.test_client() as client:
+            response = client.post("/purge")
 
-        self.assertEqual(response.data, b"purged")
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["Location"], "/index")
         self.assertEqual(playlist_repository.get_all(), [])
 
 

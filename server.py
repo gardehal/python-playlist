@@ -113,7 +113,7 @@ def playlistsFromYoutube():
             
             flash(f"Created playlist from YouTube URL", "success")
 
-            return playlistsDetails(playlistId)
+            return redirect(url_for("playlistsDetails", id=playlistId), code=303)
         except Exception as e:
             flash(f"Error creating playlist: {str(e)}", "error")
     
@@ -185,7 +185,7 @@ def playlistsCreate():
                 sort_order=form.sortOrder.data
             )
             flash(f"Created playlist: {playlist.name}", "success")
-            return redirect(url_for("playlistsIndex"))
+            return redirect(url_for("playlistsDetails", id=playlist.id), code=303)
         except Exception as e:
             flash(f"Error creating playlist: {str(e)}", "error")
     
@@ -221,7 +221,7 @@ def playlistsEdit(id: str):
                 sort_order=form.sortOrder.data
             )
             flash(f"Updated playlist: {updateResult.name}", "success")
-            return playlistsDetails(id)
+            return redirect(url_for("playlistsDetails", id=id), code=303)
     except Exception as e:
         errorMessage = f"Error updating playlist: {str(e)}"
         flash(errorMessage, "error")
@@ -239,7 +239,7 @@ def playlistsDelete(id: str):
         if request.method == "POST":
             deletePlaylistUseCase.execute(id)
             flash(f"Deleted '{playlist.name}' successfully.", "success")
-            return playlistsIndex()
+            return redirect(url_for("playlistsIndex"), code=303)
     except Exception as e:
         flash(f"Error deleting playlist: {str(e)}", "error")
 
@@ -247,7 +247,7 @@ def playlistsDelete(id: str):
                            title="Confirm Delete", 
                            message=f"Are you sure you want to delete '{playlist.name if 'playlist' in locals() else id}'?",
                            action_url=url_for("playlistsDelete", id=id),
-                           request=request)
+                           cancel_url=url_for("playlistsDetails", id=id))
 
 @app.route("/queueStreams")
 def queueStreamsIndex():
@@ -293,7 +293,7 @@ def queueStreamsCreate(playlistId: str):
             
             if(createResult):
                 addStreamToPlaylistUseCase.execute(playlistId, createResult.id)
-                return playlistsDetails(playlistId)
+                return redirect(url_for("playlistsDetails", id=playlistId), code=303)
     
     return render_template("form.html", title= "Create new QueueStream", form= form, errorMessage= errorMessage)
 
@@ -333,7 +333,7 @@ def queueStreamsEdit(id: str):
                     remote_id=form.remoteId.data or None,
                 )
                 if updateResult:
-                    return queueStreamsDetails(id)
+                    return redirect(url_for("queueStreamsDetails", id=id), code=303)
                 errorMessage = f"Could not update QueueStream {id}"
             else:
                 errorMessage = "Invalid form values"
@@ -355,7 +355,7 @@ def queueStreamsDelete(id: str):
         if request.method == "POST":
             deleteQueueStreamUseCase.execute(id)
             flash(f"Deleted '{queueStream.name}' successfully.", "success")
-            return queueStreamsIndex()
+            return redirect(url_for("queueStreamsIndex"), code=303)
     except Exception as e:
         flash(f"Error deleting QueueStream: {str(e)}", "error")
         return queueStreamsIndex()
@@ -364,7 +364,7 @@ def queueStreamsDelete(id: str):
                            title="Confirm Delete",
                            message=f"Are you sure you want to delete '{queueStream.name}'?",
                            action_url=url_for("queueStreamsDelete", id=id),
-                           request=request)
+                           cancel_url=url_for("queueStreamsDetails", id=id))
 
 @app.route("/streamSources")
 def streamSourcesIndex():
@@ -398,7 +398,7 @@ def streamSourcesCreate(playlistId: str):
             )
             addStreamSourceToPlaylistUseCase.execute(playlistId, createResult.id)
             flash(f"Created StreamSource: {createResult.name}", "success")
-            return streamSourcesDetails(id=str(createResult.id))
+            return redirect(url_for("playlistsDetails", id=playlistId), code=303)
         except Exception as e:
             errorMessage = f"Error creating StreamSource: {str(e)}"
             flash(errorMessage, "error")
@@ -434,7 +434,7 @@ def streamSourcesEdit(id: str):
                 enable_fetch=form.enableFetch.data,
             )
             flash(f"Updated StreamSource: {updateResult.name}", "success")
-            return streamSourcesDetails(id)
+            return redirect(url_for("streamSourcesDetails", id=id), code=303)
         except Exception as e:
             errorMessage = f"Error updating StreamSource: {str(e)}"
             flash(errorMessage, "error")
@@ -452,7 +452,7 @@ def streamSourcesDelete(id: str):
         if request.method == "POST":
             deleteStreamSourceUseCase.execute(id)
             flash(f"Deleted '{streamSource.name}' successfully.", "success")
-            return streamSourcesIndex()
+            return redirect(url_for("streamSourcesIndex"), code=303)
     except Exception as e:
         flash(f"Error deleting StreamSource: {str(e)}", "error")
 
@@ -460,7 +460,7 @@ def streamSourcesDelete(id: str):
                            title="Confirm Delete", 
                            message=f"Are you sure you want to delete '{streamSource.name if 'streamSource' in locals() else id}'?",
                            action_url=url_for("streamSourcesDelete", id=id),
-                           request=request)
+                           cancel_url=url_for("streamSourcesDetails", id=id))
 
 @app.route("/play/<playlistId>")
 def play(playlistId: str):
@@ -648,13 +648,13 @@ def purgeAll():
             flash("Purge completed successfully.", "success")
         else:
             flash("Purge failed.", "error")
-        return index()
+        return redirect(url_for("index"), code=303)
 
     return render_template("confirm_action.html", 
                            title="Confirm Purge All", 
                            message="Are you sure you want to purge everything? This cannot be undone.",
                            action_url=url_for("purgeAll"),
-                           request=request)
+                           cancel_url=url_for("index"))
 
 @app.route("/softDeleted")
 def softDeletedIndex():

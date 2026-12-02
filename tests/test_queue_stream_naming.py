@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import tempfile
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from mutagen.id3 import ID3
 
@@ -130,16 +130,127 @@ class QueueStreamNamingTests(unittest.TestCase):
         )
         with patch.object(server, "getPlaylistUseCase", SimpleNamespace(execute=lambda playlist_id: playlist)), \
              patch.object(server, "createQueueStreamUseCase", use_case), \
-             patch.object(server, "addStreamToPlaylistUseCase", SimpleNamespace(execute=lambda *args: linked.append(args))), \
-             patch.object(server, "playlistsDetails", return_value="created"):
+               patch.object(server, "addStreamToPlaylistUseCase", SimpleNamespace(execute=lambda *args: linked.append(args))):
             with server.app.test_client() as client:
                 response = client.post("/queueStreams/create/playlist-naming", data={
                     "name": "", "uri": "https://youtube.com/watch?v=video123", "isWeb": "y"
                 })
 
-        self.assertEqual(response.data, b"created")
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["Location"], "/playlists/playlist-naming")
         self.assertEqual(saved[0].name, "Fetched video")
         self.assertEqual(linked, [("playlist-naming", "stream-naming")])
+
+    def test_playlist_create_import_and_edit_redirect_to_saved_details(self):
+        import server
+
+        server.app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
+        playlist = Playlist(name="Saved playlist", streamIds=[], streamSourceIds=[], id="playlist-saved")
+        details = SimpleNamespace(playlist=playlist, queue_streams=[], stream_sources=[])
+        saved = SimpleNamespace(execute=Mock(return_value=playlist))
+        lookup = SimpleNamespace(execute=lambda playlist_id: playlist)
+        details_lookup = SimpleNamespace(execute=lambda playlist_id: details)
+        with patch.object(server, "createPlaylistUseCase", saved), \
+             patch.object(server, "createPlaylistFromYoutubeUseCase", saved), \
+             patch.object(server, "updatePlaylistUseCase", saved), \
+             patch.object(server, "getPlaylistUseCase", lookup), \
+             patch.object(server, "getPlaylistDetailsUseCase", details_lookup):
+            with server.app.test_client() as client:
+                for index, (path, data) in enumerate([
+                    ("/playlists/create", {"name": "Saved playlist", "sortOrder": "1"}),
+                    ("/playlists/from-youtube", {"url": "https://youtube.com/playlist?list=test", "sortOrder": "1"}),
+                    ("/playlists/edit/playlist-saved", {"name": "Saved playlist", "sortOrder": "1"}),
+                ], start=1):
+                    with self.subTest(path=path):
+                        response = client.post(path, data=data)
+                        self.assertEqual(response.status_code, 303)
+                        self.assertEqual(response.headers["Location"], "/playlists/playlist-saved")
+                        details_response = client.get(response.headers["Location"])
+                        self.assertEqual(details_response.status_code, 200)
+                        self.assertIn(b"Saved playlist", details_response.data)
+                        self.assertEqual(client.get(response.headers["Location"]).status_code, 200)
+                        self.assertEqual(saved.execute.call_count, index)
+
+    def test_stream_source_create_returns_to_playlist_and_edit_to_source(self):
+        import server
+
+        server.app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
+        playlist = Playlist(name="Playlist", streamIds=[], streamSourceIds=[], id="playlist-saved")
+        playlist_details = SimpleNamespace(playlist=playlist, queue_streams=[], stream_sources=[])
+        stream_source = SimpleNamespace(id="source-saved", name="Saved source")
+        linked = Mock()
+        with patch.object(server, "getPlaylistUseCase", SimpleNamespace(execute=lambda playlist_id: playlist)), \
+               patch.object(server, "getPlaylistDetailsUseCase", SimpleNamespace(execute=lambda playlist_id: playlist_details)), \
+             patch.object(server, "getStreamSourceDetailsUseCase", SimpleNamespace(execute=lambda source_id: stream_source)), \
+             patch.object(server, "createStreamSourceUseCase", SimpleNamespace(execute=lambda **kwargs: stream_source)), \
+             patch.object(server, "updateStreamSourceUseCase", SimpleNamespace(execute=lambda **kwargs: stream_source)), \
+             patch.object(server, "addStreamSourceToPlaylistUseCase", SimpleNamespace(execute=linked)):
+            with server.app.test_client() as client:
+                for path, expected in (
+                    ("/streamSources/create/playlist-saved", "/playlists/playlist-saved"),
+                    ("/streamSources/edit/source-saved", "/streamSources/source-saved"),
+                ):
+                    with self.subTest(path=path):
+                        response = client.post(path, data={"name": "Saved source", "streamSourceTypeId": "2"})
+                        self.assertEqual(response.status_code, 303)
+                        self.assertEqual(response.headers["Location"], expected)
+                        self.assertEqual(client.get(response.headers["Location"]).status_code, 200)
+
+        linked.assert_called_once_with("playlist-saved", "source-saved")
+
+    def test_invalid_playlist_form_does_not_redirect_or_save(self):
+        import server
+
+        server.app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
+        save = Mock()
+        with patch.object(server, "createPlaylistUseCase", SimpleNamespace(execute=save)):
+            with server.app.test_client() as client:
+                response = client.post("/playlists/create", data={"name": "", "sortOrder": "1"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Create new Playlist", response.data)
+        save.assert_not_called()
+
+    def test_delete_confirmations_cancel_to_details_and_post_to_indexes(self):
+        import server
+
+        server.app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
+        record = SimpleNamespace(id="record-1", name="Saved record")
+        lookup = SimpleNamespace(execute=lambda record_id: record)
+        delete = Mock()
+        with patch.multiple(
+            server,
+            getPlaylistUseCase=lookup,
+            getQueueStreamDetailsUseCase=lookup,
+            getStreamSourceDetailsUseCase=lookup,
+            deletePlaylistUseCase=SimpleNamespace(execute=delete),
+            deleteQueueStreamUseCase=SimpleNamespace(execute=delete),
+            deleteStreamSourceUseCase=SimpleNamespace(execute=delete),
+        ):
+            with server.app.test_client() as client:
+                for prefix in ("playlists", "queueStreams", "streamSources"):
+                    with self.subTest(prefix=prefix):
+                        path = f"/{prefix}/delete/record-1"
+                        confirmation = client.get(path, headers={"Referer": "https://example.com/unsafe"})
+                        self.assertIn(f'href="/{prefix}/record-1" class="btn">Cancel'.encode(), confirmation.data)
+                        self.assertNotIn(b"example.com/unsafe", confirmation.data)
+                        response = client.post(path)
+                        self.assertEqual(response.status_code, 303)
+                        self.assertEqual(response.headers["Location"], f"/{prefix}")
+                        with client.session_transaction() as session:
+                            self.assertEqual(session.get("_flashes"), [("success", "Deleted 'Saved record' successfully.")])
+
+        self.assertEqual(delete.call_count, 3)
+
+    def test_purge_cancel_returns_to_home(self):
+        import server
+
+        server.app.config.update(TESTING=True)
+        with server.app.test_client() as client:
+            response = client.get("/purge", headers={"Referer": "https://example.com/unsafe"})
+
+        self.assertIn(b'href="/index" class="btn">Cancel', response.data)
+        self.assertNotIn(b"example.com/unsafe", response.data)
 
     def test_playlist_details_renders_audio_metadata_modal(self):
         import server

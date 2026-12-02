@@ -17,6 +17,7 @@ Several successful create and edit POST handlers call another view directly inst
 - D5: Target `server.py`, the active server used for manual verification. Do not broaden this task to `server_refactor.py` unless it becomes an active entrypoint.
 - D6: Use explicit local landing routes after successful actions and for confirmation cancellation; do not blindly redirect to an unvalidated referrer. Failed validation stays on the form with its errors.
 - D7: Keep fetch controls usable and feedback visible during pending, completed, failed, and network-error states. Avoid duplicate fetches for the same playlist while one is active.
+- D8: QueueStreams and StreamSources created from a playlist return to that playlist's details; edits return to the edited record's details. Deletions retain their existing entity-index destinations.
 
 ## Approach
 
@@ -34,9 +35,11 @@ Several successful create and edit POST handlers call another view directly inst
 - [x] Capture background fetch success and exceptions in task status; do not call `flash()` from the worker.
 - [x] Update Fetch new to show start, completion/result, failure, and prolonged status-network-error toasts; prevent duplicate starts and restore the control.
 - [x] Refresh the QueueStreams section and count after successful fetch without reloading; retain watched controls and correct row state.
-- [ ] Redirect affected successful form submissions and confirmation cancels to explicit appropriate landing pages.
-- [ ] Add focused tests for task lifecycle, duplicate starts, failure/recovery, refreshed controls, and post/redirect/get navigation.
-- [ ] Verify ordinary Flask flash messages, validation errors, and non-fetch page navigation still work.
+- [x] Redirect successful create/edit/delete/purge form submissions and confirmation cancels to explicit landing pages.
+- [ ] Remove referrer-based redirects from the download action separately; its current landing behavior is unchanged.
+- [x] Add focused tests for task start, completion, duplicate starts, worker failure, refreshed controls, and post/redirect/get navigation.
+- [x] Test flash preservation and invalid-form handling.
+- [ ] Verify task expiry, connection recovery, and watched controls in a real browser; check ordinary flash messages and non-fetch navigation end to end.
 
 ## Notes / considerations
 
@@ -61,5 +64,6 @@ Several successful create and edit POST handlers call another view directly inst
 - First vertical slice implemented: `POST /fetch/<playlistId>` returns a task ID, while `GET /fetch/tasks/<taskId>` reports pending/running/completed/failed status and the number of new QueueStreams.
 - Fetch tasks are deduplicated per playlist, terminal task records expire after five minutes, and worker errors are logged and surfaced through status rather than Flask flash state.
 - The shared layout stores active fetch IDs in `sessionStorage` and resumes polling silently after same-tab navigation or reload. Only the page that starts a fetch shows its spinner; resumed status checks run every three seconds (backing off to five seconds after repeated failures). Completion/error appears as a separate toast that stays until dismissed, and all toasts are fixed to the viewport's top-right corner.
-- Completed fetches refresh the matching playlist's QueueStream partial and count; delegated watched controls work on replaced rows, and refresh failures retain the previous list and show a warning. Flask tests and a Node mocked-DOM test cover the response and interaction; real-browser verification remains pending.
-- Focused server/use-case and details-template tests passed; `python -m unittest discover -s tests -p "test*.py" -q` passed 85 tests. `compileall` for changed Python files and `git diff --check` also passed.
+- Completed fetches refresh the matching playlist's QueueStream partial and count; delegated watched controls work on replaced rows, and refresh failures retain the previous list and show a warning. Flask tests and a Node mocked-DOM test cover the response and interaction. The user confirmed dynamic row loading works; real-browser watched-control verification remains pending.
+- Create/edit forms use 303 redirects; playlist-scoped QueueStream and StreamSource creation returns to the parent playlist, while edits return to the edited record. Deletes retain their respective index destinations and confirmation cancels use explicit local URLs. The user confirmed the updated navigation works.
+- The latest full validation passed 95 tests with `python -m unittest discover -s tests -p "test*.py" -q`; compilation and `git diff --check` also passed.

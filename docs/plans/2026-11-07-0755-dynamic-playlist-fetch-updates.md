@@ -36,10 +36,11 @@ Several successful create and edit POST handlers call another view directly inst
 - [x] Update Fetch new to show start, completion/result, failure, and prolonged status-network-error toasts; prevent duplicate starts and restore the control.
 - [x] Refresh the QueueStreams section and count after successful fetch without reloading; retain watched controls and correct row state.
 - [x] Redirect successful create/edit/delete/purge form submissions and confirmation cancels to explicit landing pages.
-- [ ] Remove referrer-based redirects from the download action separately; its current landing behavior is unchanged.
+- [x] Replace download-action referrer redirects with explicit playlist/index destinations.
 - [x] Add focused tests for task start, completion, duplicate starts, worker failure, refreshed controls, and post/redirect/get navigation.
 - [x] Test flash preservation and invalid-form handling.
-- [ ] Verify task expiry, connection recovery, and watched controls in a real browser; check ordinary flash messages and non-fetch navigation end to end.
+- [x] Manually verify fetch feedback, dynamic rows, watched toggles, form redirects, deletes/cancel, and ordinary flash behavior in the GUI; user reports these work.
+- [x] Add focused tests for task expiry and polling recovery after status-endpoint/network failures.
 
 ## Notes / considerations
 
@@ -64,6 +65,8 @@ Several successful create and edit POST handlers call another view directly inst
 - First vertical slice implemented: `POST /fetch/<playlistId>` returns a task ID, while `GET /fetch/tasks/<taskId>` reports pending/running/completed/failed status and the number of new QueueStreams.
 - Fetch tasks are deduplicated per playlist, terminal task records expire after five minutes, and worker errors are logged and surfaced through status rather than Flask flash state.
 - The shared layout stores active fetch IDs in `sessionStorage` and resumes polling silently after same-tab navigation or reload. Only the page that starts a fetch shows its spinner; resumed status checks run every three seconds (backing off to five seconds after repeated failures). Completion/error appears as a separate toast that stays until dismissed, and all toasts are fixed to the viewport's top-right corner.
-- Completed fetches refresh the matching playlist's QueueStream partial and count; delegated watched controls work on replaced rows, and refresh failures retain the previous list and show a warning. Flask tests and a Node mocked-DOM test cover the response and interaction. The user confirmed dynamic row loading works; real-browser watched-control verification remains pending.
+- Completed fetches refresh the matching playlist's QueueStream partial and count; delegated watched controls work on replaced rows, and refresh failures retain the previous list and show a warning. Flask tests and Node mocked-DOM tests cover row updates, watched toggles, and recovery after a transient polling failure. The user confirmed dynamic row loading and watched controls work in the GUI.
 - Create/edit forms use 303 redirects; playlist-scoped QueueStream and StreamSource creation returns to the parent playlist, while edits return to the edited record. Deletes retain their respective index destinations and confirmation cancels use explicit local URLs. The user confirmed the updated navigation works.
-- The latest full validation passed 95 tests with `python -m unittest discover -s tests -p "test*.py" -q`; compilation and `git diff --check` also passed.
+- Download actions now return to the playlist details page after starting or failing preflight; missing playlists return to the playlist index instead of relying on the referrer.
+- The user confirmed the remaining manual GUI checks are working.
+- The latest full validation passed 97 tests with `python -m unittest discover -s tests -p "test*.py" -q`; `compileall` and `git diff --check` also passed.

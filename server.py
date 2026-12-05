@@ -606,13 +606,13 @@ def downloadPlaylist(playlistId):
     playlist = getPlaylistUseCase.execute(playlistId)
     if not playlist:
         flash(f"Playlist {playlistId} was not found.", "error")
-        return reloadPage()
+        return redirect(url_for("playlistsIndex"), code=303)
 
     try:
         downloadPlaylistUseCase.validate_playlist_options(playlist.id, audio_only=audioOnly)
     except (RuntimeError, ValueError) as error:
         flash(str(error), "warning")
-        return reloadPage()
+        return redirect(url_for("playlistsDetails", id=playlist.id), code=303)
     
     flash(f"Download running in background...", "info")
     def runDownload():
@@ -630,7 +630,7 @@ def downloadPlaylist(playlistId):
 
     threading.Thread(target= runDownload, daemon= True).start()
     
-    return reloadPage()
+    return redirect(url_for("playlistsDetails", id=playlist.id), code=303)
 
 @app.route("/prune/<playlistId>")
 def prunePlaylist(playlistId):

@@ -395,6 +395,58 @@ global.fetch = async (url, options) => { calls.push({ url, options }); return re
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required to exercise the page JavaScript")
+    def test_fetch_polling_recovers_from_transient_network_failure(self):
+        import server
+
+        server.app.config.update(TESTING=True)
+        playlist = Playlist(name="Playlist", streamIds=[], streamSourceIds=[], id="playlist-poll")
+        details = SimpleNamespace(playlist=playlist, queue_streams=[], stream_sources=[])
+        with patch.object(server, "getPlaylistDetailsUseCase", SimpleNamespace(execute=lambda playlist_id: details)):
+            with server.app.test_client() as client:
+                page = client.get("/playlists/playlist-poll").get_data(as_text=True)
+
+        script = "const fetchTaskStorageKey" + page.split("const fetchTaskStorageKey", 1)[1].split("</script>", 1)[0]
+        harness = r"""
+const assert = require('node:assert/strict');
+const listeners = {};
+const delays = [];
+const removedTasks = [];
+const shownToasts = [];
+let requests = 0;
+global.document = {
+    readyState: 'loading',
+    addEventListener(name, callback) { listeners[name] = callback; },
+    dispatchEvent() { return true; },
+    getElementById() { return null; }
+};
+global.sessionStorage = { getItem() { return '{}'; }, setItem() {}, removeItem() {} };
+global.window = { setTimeout(callback, delay) { delays.push(delay); callback(); } };
+global.CustomEvent = class CustomEvent { constructor(name, options) { this.name = name; this.detail = options.detail; } };
+global.fetch = async () => {
+    requests += 1;
+    if (requests === 1) throw new TypeError('temporary network failure');
+    return { status: 200, ok: true, json: async () => ({ status: 'completed', resultCount: 2 }) };
+};
+"""
+        checks = r"""
+showToast = (message, category) => shownToasts.push({ message, category });
+removeStoredFetchTask = taskId => removedTasks.push(taskId);
+(async () => {
+    await pollFetchTask('task-recovery', { playlistId: 'playlist-poll' }, null);
+    assert.equal(requests, 2);
+    assert.deepEqual(delays, [3000, 3000]);
+    assert.deepEqual(removedTasks, ['task-recovery']);
+    assert.deepEqual(shownToasts, [{ message: 'Fetch completed: 2 new QueueStreams.', category: 'success' }]);
+    assert.equal(activeFetchPolls.has('task-recovery'), false);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+        result = subprocess.run(
+            [shutil.which("node"), "-"], input=harness + script + checks,
+            capture_output=True, text=True, encoding="utf-8", check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_playlist_queue_streams_empty_response_preserves_flashes(self):
         import server
 

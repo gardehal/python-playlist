@@ -1334,6 +1334,48 @@ class MediaUseCaseTests(unittest.TestCase):
         self.assertEqual(status_response.json["error"], "provider unavailable")
         log_exception.assert_called_once_with("Background playlist fetch failed")
 
+    def test_refactored_fetch_status_expires_finished_tasks_and_keeps_running_tasks(self):
+        import server as server_refactor
+
+        finished_tasks = {
+            "expired-task": {
+                "playlistId": "playlist-expired",
+                "status": "completed",
+                "resultCount": 3,
+                "error": None,
+                "finishedAt": 100,
+            },
+            "running-task": {
+                "playlistId": "playlist-running",
+                "status": "running",
+                "resultCount": None,
+                "error": None,
+                "finishedAt": None,
+            },
+        }
+        active_tasks = {
+            "playlist-expired": "expired-task",
+            "playlist-running": "running-task",
+        }
+        server_refactor.app.config.update(TESTING=True)
+
+        with patch.object(server_refactor, "fetchTasks", finished_tasks), \
+             patch.object(server_refactor, "activeFetchTasks", active_tasks), \
+             patch.object(server_refactor, "fetchTasksLock", server_refactor.threading.Lock()), \
+             patch.object(server_refactor, "fetchTaskRetentionSeconds", 5), \
+             patch.object(server_refactor.time, "time", return_value=106):
+            with server_refactor.app.test_client() as client:
+                expired_response = client.get("/fetch/tasks/expired-task")
+                running_response = client.get("/fetch/tasks/running-task")
+
+        self.assertEqual(expired_response.status_code, 404)
+        self.assertEqual(running_response.status_code, 200)
+        self.assertEqual(running_response.json["status"], "running")
+        self.assertNotIn("expired-task", finished_tasks)
+        self.assertNotIn("playlist-expired", active_tasks)
+        self.assertIn("running-task", finished_tasks)
+        self.assertEqual(active_tasks["playlist-running"], "running-task")
+
     def test_refactored_download_route_dispatches_audio_only_option(self):
         import server as server_refactor
 
@@ -1356,17 +1398,17 @@ class MediaUseCaseTests(unittest.TestCase):
         server_refactor.app.config.update(TESTING=True)
 
         with patch.object(server_refactor.threading, "Thread", ImmediateThread):
-            with patch.object(server_refactor, "reloadPage", return_value="queued"):
-                with server_refactor.app.test_client() as client:
-                    response = client.get(f"/download/{playlist.id}", query_string={
-                        "audioOnly": "true",
-                        "album": "Selected album",
-                        "artist": "Selected artist",
-                        "year": "2020",
-                        "genre": "Jazz",
-                    })
+            with server_refactor.app.test_client() as client:
+                response = client.get(f"/download/{playlist.id}", query_string={
+                    "audioOnly": "true",
+                    "album": "Selected album",
+                    "artist": "Selected artist",
+                    "year": "2020",
+                    "genre": "Jazz",
+                }, headers={"Referer": "/playlists/create"})
 
-        self.assertEqual(response.data, b"queued")
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["Location"], f"/playlists/{playlist.id}")
         self.assertEqual(requests, [((playlist.id,), {
             "audio_only": True,
             "album": "Selected album",
@@ -1398,13 +1440,16 @@ class MediaUseCaseTests(unittest.TestCase):
             "Thread",
             side_effect=AssertionError("Background thread must not start"),
         ):
-            with patch.object(server_refactor, "reloadPage", return_value="reloaded"):
-                with server_refactor.app.test_client() as client:
-                    response = client.get(f"/download/{playlist.id}?audioOnly=true")
-                    with client.session_transaction() as session:
-                        messages = session.get("_flashes", [])
+            with server_refactor.app.test_client() as client:
+                response = client.get(
+                    f"/download/{playlist.id}?audioOnly=true",
+                    headers={"Referer": "/playlists/create"},
+                )
+                with client.session_transaction() as session:
+                    messages = session.get("_flashes", [])
 
-        self.assertEqual(response.data, b"reloaded")
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["Location"], f"/playlists/{playlist.id}")
         self.assertTrue(any("require FFmpeg" in message for category, message in messages))
 
     def test_refactored_download_route_blocks_non_youtube_audio_before_thread(self):
@@ -1443,13 +1488,16 @@ class MediaUseCaseTests(unittest.TestCase):
             "Thread",
             side_effect=AssertionError("Background thread must not start"),
         ):
-            with patch.object(server, "reloadPage", return_value="reloaded"):
-                with server.app.test_client() as client:
-                    response = client.get(f"/download/{playlist.id}?audioOnly=true")
-                    with client.session_transaction() as session:
-                        messages = session.get("_flashes", [])
+            with server.app.test_client() as client:
+                response = client.get(
+                    f"/download/{playlist.id}?audioOnly=true",
+                    headers={"Referer": "/playlists/create"},
+                )
+                with client.session_transaction() as session:
+                    messages = session.get("_flashes", [])
 
-        self.assertEqual(response.data, b"reloaded")
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["Location"], f"/playlists/{playlist.id}")
         self.assertTrue(any("YouTube QueueStreams only" in message for category, message in messages))
 
 

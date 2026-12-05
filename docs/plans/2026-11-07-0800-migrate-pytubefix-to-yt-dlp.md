@@ -36,14 +36,14 @@ The README suggests pytubefix is still a download fallback, but `DownloadService
 - [x] User retested the previously failing YouTube titles; downloads succeeded.
 - [x] Verify generated and custom filenames remove `!()'` while preserving the extension and generated-name separators.
 - [x] Document the Node.js availability caveat for YouTube downloads in `README.md`; successful output naming was verified.
-- [ ] Exercise the yt-dlp failure path and confirm the app reports the failure clearly.
+- [ ] Exercise a forced failure through the active `YtDlpStreamDownloadProvider` path and verify download failure is reported clearly to the user.
 
 ## Notes / considerations
 
-- The current `DownloadService` yt-dlp branch configures Node.js when found. Behavior for the historical failure cases without Node.js remains unverified.
-- `audioOnly` is ignored in the active yt-dlp branch today; supporting it is separate work and is not included here.
-- The repository currently has a debug download script rather than a structured YouTube migration test suite. Avoid tests that download long videos; use mocked yt-dlp calls for unit coverage and short representative manual checks for integration.
-- The existing download-evolution note describes earlier attempts and a fallback that does not match the current hardcoded branch selection. Preserve its historical experiments but correct its current-state summary after validation.
+- The active `YtDlpStreamDownloadProvider` configures Node.js when found. Behavior for the historical failure cases without Node.js remains unverified.
+- Audio-only support was intentionally out of scope for this migration and was implemented separately later; see `docs/plans/2026-11-07-0910-playlist-audio-downloads.md`.
+- Structured tests now cover mocked YouTube metadata extraction, download-provider options, and output naming. The remaining gap is a forced failure through the active provider and verification of user-visible failure reporting; avoid tests that download long videos.
+- The download-evolution note preserves historical experiments and now points to the later audio-only implementation and current status.
 
 ## Validation
 

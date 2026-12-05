@@ -1,11 +1,20 @@
 # YouTube Download Strategy: Evolution & Implementation
 
-## Current Status (2026-11-07)
+## Historical Status Snapshot (2026-11-07)
 
 The application now uses yt-dlp without pytubefix. The user verified CLI YouTube
 title lookup and a short-video download through the application. The earlier
 pytubefix rescue implementation below is historical; the previously problematic
-sample corpus was not retested. Audio-only download remains unsupported.
+sample corpus was not retested at this snapshot. Audio-only was unsupported at
+that time and was implemented separately later; see
+[`2026-11-07-0910-playlist-audio-downloads.md`](2026-11-07-0910-playlist-audio-downloads.md).
+
+## Current Status (2026-12-03)
+
+- The active CompositionRoot download path uses `YtDlpStreamDownloadProvider`; yt-dlp invokes FFmpeg for MP3 conversion.
+- Audio-only MP3 metadata and separate YouTube thumbnail files are implemented. The user reports that audio-only downloads work; see the linked audio plan for details and tests.
+- The user retested previously problematic titles and reported successful downloads. The old sample corpus and a forced failure through the active provider are not covered by a dedicated end-to-end test.
+- The remaining failure-reporting check is tracked in [`2026-11-07-0800-migrate-pytubefix-to-yt-dlp.md`](2026-11-07-0800-migrate-pytubefix-to-yt-dlp.md).
 
 ## Overview
 The goal of this task was to implement a robust YouTube downloading service in Python that works reliably across different environments (specifically those without a JavaScript runtime like Node.js or Deno) and avoids `403 Forbidden` errors caused by YouTube's frequent signature obfuscation updates.
@@ -39,12 +48,12 @@ YouTube uses complex JavaScript to generate "signatures" for video URLs.
 *   **Result**: **SUCCESS**.
 *   **Reason**: This provides the best of both worlds: high-quality downloads when possible, and a "resilient" fallback that can bypass signature walls by using simpler (though less feature-rich) stream requests.
 
-## Current Implementation Details (2026-11-07)
+## Implementation At Migration Time (2026-11-07)
 - **File**: `services/DownloadService.py`
 - **Downloader**: yt-dlp only; the pytubefix branch and dependency have been removed.
 - **Runtime**: `DownloadService` configures Node.js for yt-dlp when it is available.
-- **Validation**: The user verified CLI title lookup and a short-video download through the app; the earlier failure corpus was not retested.
+- **Validation at that time**: The user verified CLI title lookup and a short-video download through the app; the earlier failure corpus was not retested.
 
 ## Remaining Limits
 - **Historical failure cases**: The full set of videos that failed in earlier yt-dlp experiments was not retested after migration.
-- **Audio-only**: The active yt-dlp download path does not currently honor `audioOnly`.
+- **Audio-only**: Unsupported at the time of this snapshot; implemented separately later (see the audio-only plan above).

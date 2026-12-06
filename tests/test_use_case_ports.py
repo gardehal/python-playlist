@@ -1266,6 +1266,50 @@ class MediaUseCaseTests(unittest.TestCase):
         self.assertEqual(status_response.json["resultCount"], 2)
         self.assertEqual(requests, [((playlist.id, 19), {"take_new_only": True})])
 
+    def test_fetch_can_start_with_fresh_csrf_token_after_page_token_expires(self):
+        import server
+
+        class ImmediateThread:
+            def __init__(self, target, daemon):
+                self.target = target
+
+            def start(self):
+                self.target()
+
+        playlist = Playlist(name="Fetch", streamIds=[], streamSourceIds=[], id="playlist-csrf")
+        details = SimpleNamespace(playlist=playlist, queue_streams=[], stream_sources=[])
+        with patch.dict(server.app.config, {"TESTING": True, "WTF_CSRF_ENABLED": True}), \
+             patch.object(server, "getPlaylistUseCase", SimpleNamespace(execute=lambda playlist_id: playlist)), \
+             patch.object(server, "getPlaylistDetailsUseCase", SimpleNamespace(execute=lambda playlist_id: details)), \
+             patch.object(server, "fetchPlaylistUseCase", SimpleNamespace(execute=lambda *args, **kwargs: [])), \
+             patch.object(server, "fetchTasks", {}), \
+             patch.object(server, "activeFetchTasks", {}), \
+             patch.object(server.threading, "Thread", ImmediateThread):
+            with server.app.test_client() as client:
+                page = client.get(f"/playlists/{playlist.id}").get_data(as_text=True)
+                page_token = page.split('data-csrf-token="', 1)[1].split('"', 1)[0]
+                with patch.dict(server.app.config, {"WTF_CSRF_TIME_LIMIT": -1}):
+                    expired_response = client.post(f"/fetch/{playlist.id}", headers={"X-CSRFToken": page_token})
+
+                self.assertEqual(expired_response.status_code, 400)
+                token_response = client.get("/fetch/csrf-token")
+                self.assertEqual(token_response.status_code, 200)
+                self.assertEqual(token_response.headers["Cache-Control"], "no-store")
+                fresh_response = client.post(
+                    f"/fetch/{playlist.id}",
+                    headers={"X-CSRFToken": token_response.json["csrfToken"]},
+                )
+                second_token_response = client.get("/fetch/csrf-token")
+                second_response = client.post(
+                    f"/fetch/{playlist.id}",
+                    headers={"X-CSRFToken": second_token_response.json["csrfToken"]},
+                )
+
+        self.assertEqual(fresh_response.status_code, 202)
+        self.assertIn("taskId", fresh_response.json)
+        self.assertEqual(second_response.status_code, 202)
+        self.assertNotEqual(second_response.json["taskId"], fresh_response.json["taskId"])
+
     def test_refactored_fetch_route_reports_pending_and_prevents_duplicate_starts(self):
         import server as server_refactor
 

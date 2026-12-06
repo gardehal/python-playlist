@@ -11,6 +11,7 @@ It should not be used as a log of every session or minor change. Entries should 
 
 ## Backend
 ### Routing
+- [2026-12-06] Fetch starts request a fresh Flask-WTF CSRF token because the token rendered with a long-lived playlist page can expire; CSRF failures may return HTML rather than JSON.
 
 ### Source Metadata
 - [2026-11-07] Odysee RSS exposes per-video thumbnails via `itunes:image[href]`; store the URL at fetch time.

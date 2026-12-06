@@ -4,6 +4,7 @@ import uuid
 
 from flask import Flask, render_template, request, redirect, url_for, flash, jsonify
 from flask_wtf import CSRFProtect
+from flask_wtf.csrf import generate_csrf
 from flask_bootstrap import Bootstrap5
 
 from forms.PlaylistForm import *
@@ -519,6 +520,12 @@ def play(playlistId: str):
         playlists = [p for p in getAllPlaylistsUseCase.execute() if p.id != playlistId],
         embeddedUrl= embeddedUrl, circumventUrl= circumventUrl, fileUri= fileUri, 
         enumeratedNextQueueStreams= enumeratedNextQueueStreams)
+
+@app.route("/fetch/csrf-token")
+def fetchCsrfToken():
+    response = jsonify({"csrfToken": generate_csrf()})
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 @app.route("/fetch/<playlistId>", methods=["POST"])
 def fetchPlaylist(playlistId):

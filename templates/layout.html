@@ -350,20 +350,35 @@
                 }
             }
 
+            async function readFetchJson(response, message) {
+                let data;
+                try {
+                    data = await response.json();
+                } catch (error) {
+                    throw new Error(`${message} (HTTP ${response.status}). Reload the page and try again.`);
+                }
+                if (!response.ok) {
+                    throw new Error(data.error || `${message} (HTTP ${response.status}).`);
+                }
+                return data;
+            }
+
             async function startPlaylistFetch(fetchButton) {
                 fetchButton.disabled = true;
                 const fetchToast = createFetchToast('Playlist fetch started.');
                 let taskId = null;
 
                 try {
+                    const tokenResponse = await fetch('{{ url_for("fetchCsrfToken") }}', { cache: 'no-store' });
+                    const tokenData = await readFetchJson(tokenResponse, 'Could not refresh the fetch security token');
+                    if (!tokenData.csrfToken) {
+                        throw new Error('Could not refresh the fetch security token. Reload the page and try again.');
+                    }
                     const startResponse = await fetch(fetchButton.dataset.startUrl, {
                         method: 'POST',
-                        headers: { 'X-CSRFToken': fetchButton.dataset.csrfToken }
+                        headers: { 'X-CSRFToken': tokenData.csrfToken }
                     });
-                    const startData = await startResponse.json();
-                    if (!startResponse.ok) {
-                        throw new Error(startData.error || 'Could not start playlist fetch.');
-                    }
+                    const startData = await readFetchJson(startResponse, 'Could not start playlist fetch');
                     if (!startData.taskId) {
                         throw new Error('The fetch start response did not include a task ID.');
                     }

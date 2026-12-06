@@ -69,4 +69,5 @@ Several successful create and edit POST handlers call another view directly inst
 - Create/edit forms use 303 redirects; playlist-scoped QueueStream and StreamSource creation returns to the parent playlist, while edits return to the edited record. Deletes retain their respective index destinations and confirmation cancels use explicit local URLs. The user confirmed the updated navigation works.
 - Download actions now return to the playlist details page after starting or failing preflight; missing playlists return to the playlist index instead of relying on the referrer.
 - The user confirmed the remaining manual GUI checks are working.
-- The latest full validation passed 97 tests with `python -m unittest discover -s tests -p "test*.py" -q`; `compileall` and `git diff --check` also passed.
+- Fetch starts now request a fresh CSRF token, avoiding expiry of a long-lived page token. HTML error responses produce an actionable message instead of a JSON parser error. The reported intermittent error may have had this cause; its exact server response was not captured.
+- The latest full validation passed 99 tests with `python -m unittest discover -s tests -p "test*.py" -q`; `compileall` and `git diff --check` also passed.

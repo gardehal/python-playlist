@@ -447,6 +447,63 @@ removeStoredFetchTask = taskId => removedTasks.push(taskId);
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required to exercise the page JavaScript")
+    def test_fetch_start_refreshes_csrf_and_handles_html_errors(self):
+        import server
+
+        server.app.config.update(TESTING=True)
+        playlist = Playlist(name="Playlist", streamIds=[], streamSourceIds=[], id="playlist-start")
+        details = SimpleNamespace(playlist=playlist, queue_streams=[], stream_sources=[])
+        with patch.object(server, "getPlaylistDetailsUseCase", SimpleNamespace(execute=lambda playlist_id: details)):
+            with server.app.test_client() as client:
+                page = client.get("/playlists/playlist-start").get_data(as_text=True)
+
+        script = "const fetchTaskStorageKey" + page.split("const fetchTaskStorageKey", 1)[1].split("</script>", 1)[0]
+        harness = r"""
+const assert = require('node:assert/strict');
+const requests = [];
+const outcomes = [];
+let failStart = false;
+global.document = {
+    readyState: 'loading',
+    addEventListener() {},
+    getElementById() { return null; }
+};
+global.fetch = async (url, options) => {
+    requests.push({ url, options });
+    if (url === '/fetch/csrf-token') {
+        return { status: 200, ok: true, json: async () => ({ csrfToken: 'fresh-token' }) };
+    }
+    if (failStart) {
+        return { status: 400, ok: false, json: async () => { throw new SyntaxError("Unexpected token '<'"); } };
+    }
+    return { status: 202, ok: true, json: async () => ({ taskId: 'task-1' }) };
+};
+"""
+        checks = r"""
+createFetchToast = () => ({ messageText: {} });
+storeFetchTask = () => true;
+pollFetchTask = async (taskId, taskInfo, button) => { button.disabled = false; };
+finishFetchTask = async (taskId, toast, message, category) => outcomes.push({ message, category });
+(async () => {
+    const button = { dataset: { startUrl: '/fetch/playlist-start', csrfToken: 'expired-token', playlistId: 'playlist-start' } };
+    await startPlaylistFetch(button);
+    assert.equal(requests[0].url, '/fetch/csrf-token');
+    assert.equal(requests[0].options.cache, 'no-store');
+    assert.equal(requests[1].options.headers['X-CSRFToken'], 'fresh-token');
+    assert.equal(button.disabled, false);
+    failStart = true;
+    await startPlaylistFetch(button);
+    assert.deepEqual(outcomes, [{ message: 'Could not start playlist fetch (HTTP 400). Reload the page and try again.', category: 'danger' }]);
+    assert.equal(button.disabled, false);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+        result = subprocess.run(
+            [shutil.which("node"), "-"], input=harness + script + checks,
+            capture_output=True, text=True, encoding="utf-8", check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_playlist_queue_streams_empty_response_preserves_flashes(self):
         import server
 

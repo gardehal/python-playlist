@@ -1,8 +1,9 @@
 from ports.external_stream_provider import ExternalStreamProvider
+from ports.youtube_channel_feed_provider import YoutubeChannelFeedProvider
 from typing import Dict, Any, Optional
 import yt_dlp
 
-class YoutubeProvider(ExternalStreamProvider):
+class YoutubeProvider(ExternalStreamProvider, YoutubeChannelFeedProvider):
     """
     Concrete adapter that uses YouTube-</strong>specific logic to fetch metadata via yt_dlp.
     """
@@ -77,6 +78,41 @@ class YoutubeProvider(ExternalStreamProvider):
             "thumbnail": self._best_thumbnail_url(info),
             "entries": entries,
         }
+
+    def fetch_channel(self, uri: str, batch_size: int) -> Dict[str, Any]:
+        """Extract channel entries without changing stored sources or playlists."""
+        if batch_size < 1:
+            raise ValueError("Batch size must be at least one.")
+
+        ydl_options = {
+            "quiet": True,
+            "extract_flat": True,
+            "playlistreverse": False,
+            "playlistend": batch_size,
+            "match_filter": yt_dlp.utils.match_filter_func("duration > 60"),
+        }
+
+        with yt_dlp.YoutubeDL(ydl_options) as ydl:
+            info = ydl.extract_info(uri, download=False)
+            if not info:
+                raise ValueError("Could not retrieve YouTube channel metadata.")
+
+            entries = []
+            for item in info.get("entries") or []:
+                if not item or item.get("_type") == "playlist":
+                    continue
+                video_id = item.get("id")
+                title = item.get("title")
+                if not video_id or not title:
+                    continue
+                entries.append({
+                    "id": video_id,
+                    "title": title,
+                    "thumbnail": item.get("thumbnail") or f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+                    "is_members_only": item.get("is_members_only") is True,
+                })
+
+        return {"channel_id": info.get("channel_id"), "entries": entries}
 
     def download_stream(self, uri: str) -> bytes:
         """

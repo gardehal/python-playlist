@@ -20,6 +20,7 @@ It should not be used as a log of every session or minor change. Entries should 
 - [2026-11-14] When a web QueueStream name is blank, `CreateQueueStreamUseCase` obtains it via
 	`ExternalStreamProvider.fetch_metadata`; missing/failed titles must not be persisted as empty names.
 - [2026-11-14] YouTube playlist imports retain the playlist thumbnail on `Playlist.thumbnailUrl`; audio downloads save it and the first video thumbnail beside MP3s.
+- [2026-12-06] Legacy playlist fetching filters existing stream names and URIs when duplicates are disallowed; `AddStreamToPlaylistUseCase` only rejects duplicate IDs. Preserve or explicitly resolve this before fetch cutover.
 
 ### Filename Sanitization
 - [2026-11-07] `grdUtil.sanitize(..., mode=1)` removes punctuation, periods, and underscores.

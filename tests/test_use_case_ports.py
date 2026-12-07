@@ -41,6 +41,8 @@ from model.StreamSource import StreamSource
 from ports.playlist_repository import PlaylistRepository
 from ports.queue_stream_repository import QueueStreamRepository
 from ports.stream_source_repository import StreamSourceRepository
+from ports.youtube_channel_feed_provider import YoutubeChannelFeedProvider
+from infrastructure.providers.legacy_fetch_service_adapter import LegacyFetchServiceAdapter
 from infrastructure.providers.youtube_provider import YoutubeProvider
 from infrastructure.providers.ytdlp_stream_download_provider import YtDlpStreamDownloadProvider
 from infrastructure.repositories.base_service_playlist_repository import BaseServicePlaylistRepository
@@ -782,6 +784,85 @@ class PlaylistLifecycleUseCaseTests(unittest.TestCase):
 
 
 class YoutubeProviderTests(unittest.TestCase):
+    def test_fetch_channel_extracts_entries_without_mutating_sources(self):
+        requests = []
+
+        class FakeYoutubeDL:
+            def __init__(self, options):
+                requests.append({"options": options})
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                return False
+
+            def extract_info(self, uri, download=False):
+                requests[-1].update({"uri": uri, "download": download})
+                return {
+                    "channel_id": "channel-1",
+                    "entries": [
+                        {"id": "new-1", "title": "Newest", "thumbnail": "https://example.com/image.jpg"},
+                        None,
+                        {"id": "nested", "title": "Nested", "_type": "playlist"},
+                        {"id": "missing-title"},
+                        {"title": "Missing ID"},
+                        {"id": "old-1", "title": "Older", "is_members_only": True},
+                    ],
+                }
+
+        with patch("infrastructure.providers.youtube_provider.yt_dlp.YoutubeDL", FakeYoutubeDL):
+            result = YoutubeProvider().fetch_channel("https://youtube.com/@channel/videos", 12)
+
+        self.assertEqual(result["channel_id"], "channel-1")
+        self.assertEqual(result["entries"], [
+            {"id": "new-1", "title": "Newest", "thumbnail": "https://example.com/image.jpg", "is_members_only": False},
+            {"id": "old-1", "title": "Older", "thumbnail": "https://i.ytimg.com/vi/old-1/hqdefault.jpg", "is_members_only": True},
+        ])
+        self.assertEqual(requests[0]["uri"], "https://youtube.com/@channel/videos")
+        self.assertFalse(requests[0]["download"])
+        self.assertTrue(requests[0]["options"]["extract_flat"])
+        self.assertFalse(requests[0]["options"]["playlistreverse"])
+        self.assertEqual(requests[0]["options"]["playlistend"], 12)
+        self.assertTrue(callable(requests[0]["options"]["match_filter"]))
+
+    def test_fetch_channel_rejects_invalid_batch_size(self):
+        with self.assertRaisesRegex(ValueError, "Batch size"):
+            YoutubeProvider().fetch_channel("https://youtube.com/@channel/videos", 0)
+
+    def test_fetch_channel_handles_empty_results_and_propagates_extraction_errors(self):
+        class FakeYoutubeDL:
+            result = None
+            error = None
+
+            def __init__(self, options):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                return False
+
+            def extract_info(self, uri, download=False):
+                if self.error:
+                    raise self.error
+                return self.result
+
+        provider = YoutubeProvider()
+        self.assertIsInstance(provider, YoutubeChannelFeedProvider)
+        with patch("infrastructure.providers.youtube_provider.yt_dlp.YoutubeDL", FakeYoutubeDL):
+            FakeYoutubeDL.result = {"channel_id": "channel-1", "entries": []}
+            self.assertEqual(provider.fetch_channel("https://youtube.com/@channel/videos", 5), {
+                "channel_id": "channel-1", "entries": []
+            })
+            FakeYoutubeDL.result = None
+            with self.assertRaisesRegex(ValueError, "Could not retrieve"):
+                provider.fetch_channel("https://youtube.com/@channel/videos", 5)
+            FakeYoutubeDL.error = RuntimeError("extractor failed")
+            with self.assertRaisesRegex(RuntimeError, "extractor failed"):
+                provider.fetch_channel("https://youtube.com/@channel/videos", 5)
+
     def test_fetch_playlist_normalizes_flat_entries_without_download(self):
         class FakeYoutubeDL:
             def __init__(self, options):
@@ -859,6 +940,7 @@ class CompositionRootTests(unittest.TestCase):
         self.assertEqual(playlist.name, "Composed playlist")
         self.assertEqual(len(playlist.streamIds), 1)
         self.assertIsInstance(composition_root.stream_download_provider, YtDlpStreamDownloadProvider)
+        self.assertIsInstance(composition_root.playlist_fetch_provider, LegacyFetchServiceAdapter)
 
 
 class MainRefactorTests(unittest.TestCase):

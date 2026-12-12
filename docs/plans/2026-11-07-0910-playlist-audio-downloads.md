@@ -63,14 +63,16 @@ Before implementation, audio-only download was partially scaffolded but not conn
 - CLI and web audio-only options reach `DownloadPlaylistUseCase` as `True` only when selected.
 - The user reports that audio-only downloads work. The interface used and real-file ID3 inspection were not specified.
 - Missing year/artist metadata does not fail the download or create fabricated values.
+- Audio format selection prefers M4A, then WebM, then the best remaining audio format instead of forcing named YouTube player clients. On HTTP 403, retry once with format 18 plus the same fallbacks.
+- The three reported single-video URLs resolve format 140 with the updated default-extractor selector; no media was downloaded during diagnosis.
 - Mocked tests cover one-based track numbers and ID3 metadata; selected ranges are out of scope.
 
 ## Results
 
-- Added yt-dlp's `FFmpegExtractAudio` postprocessor for audio-only MP3 conversion without adding a Python package; video format selection remains unchanged.
+- Added yt-dlp's `FFmpegExtractAudio` postprocessor for audio-only MP3 conversion without adding a Python package; video format selection remains unchanged. Audio-only format selection uses M4A, then WebM, then best available audio, without forced named YouTube clients.
 - Added an FFmpeg preflight to the provider, download use case, and web route so the route warns and aborts before starting its background thread when FFmpeg is unavailable.
 - Verified the preflight with FFmpeg mocked absent, MP3 postprocessor options, and unchanged video options.
-- `python -m unittest discover -s tests -p "test*.py" -q` passed 83 tests after the thumbnail-host guard; `compileall` passed for all changed Python modules and tests.
+- `python -m unittest discover -s tests -p "test*.py" -q` passed 108 tests after HTTP 403 reporting, format retry, and continuation reporting were added; `compileall` passed for changed Python modules and tests.
 - FFmpeg is available in this environment at `C:\ffmpeg\ffmpeg.exe`.
 - User confirmed one-based original playlist track numbering, minimally sanitized filename titles with original ID3 titles preserved, and a web modal for editable album/folder name, artist, year, and genre.
 - Web and CLI pass audio-only mode to the use case; the web modal passes editable metadata and Mutagen writes the expected ID3 frames in a local-file test.
@@ -78,3 +80,5 @@ Before implementation, audio-only download was partially scaffolded but not conn
 - Playlist and first-video thumbnail URLs flow into audio download metadata; the downloader saves each image once in the album folder, with URL selection capped at the largest available variant no wider or taller than 1500px.
 - Thumbnail downloads are restricted to HTTPS `ytimg.com` hosts; unsupported URLs and image-fetch failures do not block MP3 downloads.
 - On 2026-11-15 the user confirmed audio-only downloads work; the tested interface and real-file tag inspection were not specified. Missing-FFmpeg behavior is covered with a mocked preflight.
+- On 2026-12-07, forced named YouTube clients were found to reproduce `Requested format is not available` for all three reported videos. Removing those extractor overrides and using a container fallback resolved format 140 for each URL in `--simulate` checks.
+- On 2026-12-12, real media requests for the reported URLs returned HTTP 403 despite format fallback. The provider now retries format 18 once, continues the rest of the playlist, and reports each failed track name and reason. Browser-cookie support was tried and reverted; accountless operation does not require it.

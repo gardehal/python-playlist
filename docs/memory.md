@@ -21,6 +21,9 @@ It should not be used as a log of every session or minor change. Entries should 
 	`ExternalStreamProvider.fetch_metadata`; missing/failed titles must not be persisted as empty names.
 - [2026-11-14] YouTube playlist imports retain the playlist thumbnail on `Playlist.thumbnailUrl`; audio downloads save it and the first video thumbnail beside MP3s.
 - [2026-12-06] Legacy playlist fetching filters existing stream names and URIs when duplicates are disallowed; `AddStreamToPlaylistUseCase` only rejects duplicate IDs. Preserve or explicitly resolve this before fetch cutover.
+- [2026-12-07] Forced YouTube client overrides in `YtDlpStreamDownloadProvider` reproduced unavailable-format errors for single-video audio downloads. Removing named clients and using `bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best` resolved format 140 for De3DpI7YNUs, rGEcqt4SDm4, and SQIwCSveo40 in metadata-only checks.
+- [2026-12-12] Browser-cookie support was tried for YouTube 403 recovery and reverted. It is not required for accountless operation, and no cookie setting or cookiefile option should remain active in the provider.
+- [2026-12-12] Download routes create JSON task state and redirect to the playlist details with a task ID. The shared layout polls these tasks and shows persistent downloaded/skipped/failed result toasts.
 
 ### Filename Sanitization
 - [2026-11-07] `grdUtil.sanitize(..., mode=1)` removes punctuation, periods, and underscores.

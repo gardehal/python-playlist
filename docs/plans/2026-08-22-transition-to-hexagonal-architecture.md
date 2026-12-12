@@ -51,7 +51,7 @@ Business logic, Flask routes, CLI controllers, and data access began in a tightl
 - [ ] Finish the active Flask route matrix for missing records, validation, async failures, and templates; current suite covers selected routes, not every route.
 - [ ] Finish entrypoint/deployment review and rollback readiness. No dedicated launch scripts were found; README examples still invoke lowercase `main.py`, while the active file is `Main.py` (works on Windows, but case-sensitive environments need checking).
 - [x] Switch the refactored entrypoints into `server.py` and `Main.py`; the user retained the old versions.
-- [x] Run the available test suite and compile the active server plus changed tests; the latest recorded run passed 102 tests.
+- [x] Run the available test suite and compile the active server plus changed tests; the latest recorded run passed 108 tests.
 - [ ] Complete post-swap verification with CLI workflows against temporary storage and confirm launch/rollback readiness.
 - [x] Implement `CompositionRoot` and use it to wire repositories, `YoutubeProvider`, and use cases in `server_refactor.py`.
 
@@ -101,7 +101,7 @@ Original file checklist retained as an historical snapshot; current status is tr
 - User reports that common web CRUD, playlist import/download, and repeated pulls/fetches work manually. Fetch still delegates through the transitional legacy-service adapter; automated provider failure/edge cases and full CLI/web parity remain unverified.
 - On 2026-12-03, the full suite passed 97 tests and the active server plus changed test modules compiled. User-confirmed GUI coverage includes playlist-scoped create destinations, create/edit post/redirect/get, delete/cancel flows, flash messages, dynamic fetch rows, and watched toggles. This does not complete the CLI, full-route, temporary-storage, or rollback checks above.
 - On 2026-12-06, the full suite passed 99 tests after the fetch CSRF-token fix; compilation and `git diff --check` passed. The Hexagonal remaining items were rechecked against the active code and existing tests; no new tests were run for this plan review.
-- The staged YouTube feed port/extractor passed fake-yt-dlp tests for metadata, ordering, invalid entries, batch validation and extraction errors; a composition test confirms the legacy fetch adapter remains the default. The full suite passed 102 tests; no live fetch or cutover was performed.
+- The staged YouTube feed port/extractor passed fake-yt-dlp tests for metadata, ordering, invalid entries, batch validation and extraction errors; a composition test confirms the legacy fetch adapter remains the default. The full suite passed 108 tests; no live fetch or cutover was performed.
 
 ## Results
 

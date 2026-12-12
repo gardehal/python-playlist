@@ -36,13 +36,13 @@ The README suggests pytubefix is still a download fallback, but `DownloadService
 - [x] User retested the previously failing YouTube titles; downloads succeeded.
 - [x] Verify generated and custom filenames remove `!()'` while preserving the extension and generated-name separators.
 - [x] Document the Node.js availability caveat for YouTube downloads in `README.md`; successful output naming was verified.
-- [ ] Exercise a forced failure through the active `YtDlpStreamDownloadProvider` path and verify download failure is reported clearly to the user.
+- [x] Exercise a forced failure through the active `YtDlpStreamDownloadProvider` path and verify HTTP 403 errors are converted to a clear track-specific provider exception.
 
 ## Notes / considerations
 
 - The active `YtDlpStreamDownloadProvider` configures Node.js when found. Behavior for the historical failure cases without Node.js remains unverified.
 - Audio-only support was intentionally out of scope for this migration and was implemented separately later; see `docs/plans/2026-11-07-0910-playlist-audio-downloads.md`.
-- Structured tests now cover mocked YouTube metadata extraction, download-provider options, and output naming. The remaining gap is a forced failure through the active provider and verification of user-visible failure reporting; avoid tests that download long videos.
+- Structured tests cover mocked YouTube metadata extraction, download-provider options, output naming, and a forced HTTP 403 provider error. Browser-cookie support was tried and reverted, so accountless operation relies on yt-dlp's normal request context and the existing fallback/retry/reporting behavior.
 - The download-evolution note preserves historical experiments and now points to the later audio-only implementation and current status.
 
 ## Validation
@@ -56,7 +56,7 @@ The README suggests pytubefix is still a download fallback, but `DownloadService
 - User confirmed CLI title lookup and a short-video download both work through the application.
 - User retested the previously failing YouTube titles and confirmed downloads succeeded.
 - Source/dependency search found no Python imports or requirement for `pytubefix`; historical documentation retains experiment context.
-- A forced yt-dlp failure has not been tested through the app.
+- HTTP 403 failures are converted to actionable track-specific `RuntimeError` messages in `YtDlpStreamDownloadProvider`. A failed primary format retries format 18 once, then the playlist continues and reports each failed track. Real-download diagnosis confirmed that format 140/251/139 and format 18 can all receive CDN 403 responses, so no format fallback alone guarantees success. Browser-cookie support was tried and reverted; accountless operation does not depend on it.
 
 ## Results
 
@@ -64,5 +64,5 @@ The README suggests pytubefix is still a download fallback, but `DownloadService
 - Removed the unused pytubefix channel fetch implementation and the unreachable download branch.
 - Sanitizes the filename stem with `grdUtil` mode 1 while preserving the extension and generated-name separators.
 - Removed `pytubefix` from `requirements.txt`; updated README and historical download status.
-- User verified CLI title lookup and downloaded titles that had previously failed. A forced failure case remains untested.
+- User verified CLI title lookup and downloaded titles that had previously failed. A mocked HTTP 403 provider failure now verifies clear exception text; real CDN 403 recovery remains an external signed-request/IP context issue, not an accountless-cookie requirement.
 - `README.md` documents that Node.js should be available on `PATH` for YouTube JavaScript challenges.

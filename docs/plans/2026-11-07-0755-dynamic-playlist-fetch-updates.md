@@ -34,6 +34,7 @@ Several successful create and edit POST handlers call another view directly inst
 - [x] Add in-memory fetch task state and JSON start/status endpoints in `server.py`.
 - [x] Capture background fetch success and exceptions in task status; do not call `flash()` from the worker.
 - [x] Update Fetch new to show start, completion/result, failure, and prolonged status-network-error toasts; prevent duplicate starts and restore the control.
+- [x] Add matching background download task status and persistent result/failure toasts in the shared layout.
 - [x] Refresh the QueueStreams section and count after successful fetch without reloading; retain watched controls and correct row state.
 - [x] Redirect successful create/edit/delete/purge form submissions and confirmation cancels to explicit landing pages.
 - [x] Replace download-action referrer redirects with explicit playlist/index destinations.
@@ -70,4 +71,5 @@ Several successful create and edit POST handlers call another view directly inst
 - Download actions now return to the playlist details page after starting or failing preflight; missing playlists return to the playlist index instead of relying on the referrer.
 - The user confirmed the remaining manual GUI checks are working.
 - Fetch starts now request a fresh CSRF token, avoiding expiry of a long-lived page token. HTML error responses produce an actionable message instead of a JSON parser error. The reported intermittent error may have had this cause; its exact server response was not captured.
-- The latest full validation passed 99 tests with `python -m unittest discover -s tests -p "test*.py" -q`; `compileall` and `git diff --check` also passed.
+- The latest full validation passed 108 tests with `python -m unittest discover -s tests -p "test*.py" -q`; `compileall` and `git diff --check` also passed.
++- Download starts now use JSON task state and redirect back to playlist details with a task ID. Shared layout polling shows a running spinner and a persistent terminal toast with downloaded/skipped/failed counts and failed track names.

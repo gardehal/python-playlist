@@ -1062,7 +1062,8 @@ class YtDlpStreamDownloadProviderTests(unittest.TestCase):
         self.assertTrue(video_download)
         self.assertTrue(audio_download)
         self.assertEqual(video_options["format"], "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best")
-        self.assertEqual(audio_options["format"], "bestaudio/best")
+        self.assertEqual(audio_options["format"], "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best")
+        self.assertNotIn("extractor_args", audio_options)
         self.assertEqual(video_options["noplaylist"], True)
         self.assertNotIn("postprocessors", video_options)
         self.assertEqual(audio_options["postprocessors"], [{
@@ -1282,8 +1283,46 @@ class MediaUseCaseTests(unittest.TestCase):
             ("Web", "Custom album", "Artist", "2024", "Jazz", 1, 4),
         )
         self.assertEqual(failed_metadata.track_number, 4)
+        self.assertEqual(result.failed_streams[0]["streamId"], "web-fail")
+        self.assertEqual(result.failed_streams[0]["name"], "Failed")
+        self.assertEqual(result.failed_streams[0]["reason"], "download failed")
         self.assertEqual(first_metadata.playlist_thumbnail_url, "https://thumbs.example/playlist.jpg")
         self.assertEqual(first_metadata.video_thumbnail_url, "https://thumbs.example/video.jpg")
+
+    def test_download_playlist_continues_after_track_failure_and_reports_details(self):
+        class DownloadProviderStub:
+            def __init__(self):
+                self.requests = []
+
+            def download_stream(self, uri, playlist_name, audio_only, metadata=None):
+                self.requests.append((uri, metadata))
+                if uri.endswith("fail"):
+                    raise RuntimeError("HTTP 403 Forbidden")
+                return "downloaded.mp3"
+
+            def validate_options(self, audio_only=False):
+                return None
+
+        playlist_repository = PlaylistRepositoryStub()
+        queue_stream_repository = QueueStreamRepositoryStub()
+        playlist = Playlist(name="Continuation", streamIds=["first", "fail", "later"], id="playlist-continuation")
+        playlist_repository.playlists[playlist.id] = playlist
+        queue_stream_repository.queue_streams["first"] = QueueStream(name="First", uri="https://youtube.com/watch?v=first", isWeb=True, id="first")
+        queue_stream_repository.queue_streams["fail"] = QueueStream(name="Restricted", uri="https://youtube.com/watch?v=fail", isWeb=True, id="fail")
+        queue_stream_repository.queue_streams["later"] = QueueStream(name="Later", uri="https://youtube.com/watch?v=later", isWeb=True, id="later")
+
+        use_case = DownloadPlaylistUseCase(
+            playlist_repository,
+            queue_stream_repository,
+            DownloadProviderStub(),
+        )
+        result = use_case.execute(playlist.id, audio_only=True)
+
+        self.assertEqual(result.downloaded_count, 2)
+        self.assertEqual(result.failed_count, 1)
+        self.assertEqual(result.failed_streams[0]["streamId"], "fail")
+        self.assertEqual(result.failed_streams[0]["name"], "Restricted")
+        self.assertEqual(result.failed_streams[0]["reason"], "HTTP 403 Forbidden")
 
     def test_audio_only_rejects_non_youtube_web_stream_before_any_download(self):
         class DownloadProviderStub:
@@ -1519,11 +1558,18 @@ class MediaUseCaseTests(unittest.TestCase):
         server_refactor.getPlaylistUseCase = GetPlaylistUseCase(repository)
         server_refactor.downloadPlaylistUseCase = SimpleNamespace(
             validate_playlist_options=lambda playlist_id, audio_only=False: None,
-            execute=lambda *args, **kwargs: requests.append((args, kwargs))
+            execute=lambda *args, **kwargs: (requests.append((args, kwargs)) or SimpleNamespace(
+                downloaded_count=1,
+                skipped_count=0,
+                failed_count=0,
+                failed_streams=(),
+            ))
         )
-        server_refactor.app.config.update(TESTING=True)
+        server_refactor.app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
 
-        with patch.object(server_refactor.threading, "Thread", ImmediateThread):
+        with patch.object(server_refactor, "downloadTasks", {}), \
+             patch.object(server_refactor, "activeDownloadTasks", {}), \
+             patch.object(server_refactor.threading, "Thread", ImmediateThread):
             with server_refactor.app.test_client() as client:
                 response = client.get(f"/download/{playlist.id}", query_string={
                     "audioOnly": "true",
@@ -1532,9 +1578,13 @@ class MediaUseCaseTests(unittest.TestCase):
                     "year": "2020",
                     "genre": "Jazz",
                 }, headers={"Referer": "/playlists/create"})
+                task_id = response.headers["Location"].split("downloadTask=", 1)[1]
+                status_response = client.get(f"/download/tasks/{task_id}")
 
         self.assertEqual(response.status_code, 303)
-        self.assertEqual(response.headers["Location"], f"/playlists/{playlist.id}")
+        self.assertTrue(response.headers["Location"].startswith(f"/playlists/{playlist.id}?downloadTask="))
+        self.assertEqual(status_response.status_code, 200)
+        self.assertEqual(status_response.json["status"], "completed")
         self.assertEqual(requests, [((playlist.id,), {
             "audio_only": True,
             "album": "Selected album",

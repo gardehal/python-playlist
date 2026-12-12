@@ -45,7 +45,7 @@ class YtDlpStreamDownloadProvider(StreamDownloadProvider):
             self._save_thumbnail(metadata.video_thumbnail_url, output_directory, "cover-video")
 
         options = {
-            "format": "bestaudio/best" if audio_only else "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+            "format": "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best" if audio_only else "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
             "noplaylist": True,
             "quiet": True,
             "no_warnings": True,
@@ -65,13 +65,6 @@ class YtDlpStreamDownloadProvider(StreamDownloadProvider):
             node_path = shutil.which("node")
             if node_path:
                 options["js_runtimes"] = {"node": {"path": node_path}}
-            options["extractor_args"] = {
-                "youtube": {
-                    "player_client": ["android", "web", "ios", "tv", "mweb"],
-                    "po_token": None,
-                    "player_skip": ["configs"],
-                }
-            }
 
         with yt_dlp.YoutubeDL(options) as downloader:
             extracted_metadata = downloader.extract_info(uri, download=False)
@@ -90,8 +83,27 @@ class YtDlpStreamDownloadProvider(StreamDownloadProvider):
         output_extension = "mp3" if audio_only else "%(ext)s"
         options["outtmpl"] = os.path.join(output_directory, f"{filename_stem}.{output_extension}")
 
-        with yt_dlp.YoutubeDL(options) as downloader:
-            info = downloader.extract_info(uri, download=True)
+        try:
+            with yt_dlp.YoutubeDL(options) as downloader:
+                info = downloader.extract_info(uri, download=True)
+        except yt_dlp.utils.DownloadError as error:
+            error_text = str(error)
+            if "403" in error_text or "Forbidden" in error_text:
+                fallback_options = dict(options)
+                fallback_options["format"] = "18/bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best"
+                try:
+                    with yt_dlp.YoutubeDL(fallback_options) as downloader:
+                        info = downloader.extract_info(uri, download=True)
+                except yt_dlp.utils.DownloadError as fallback_error:
+                    fallback_text = str(fallback_error)
+                    if "403" in fallback_text or "Forbidden" in fallback_text:
+                        raise RuntimeError(
+                            f"YouTube rejected the media request for '{title}' (HTTP 403 Forbidden). "
+                            "No usable format succeeded; the video or request context may be restricted."
+                        ) from fallback_error
+                    raise RuntimeError(f"Could not download '{title}' with yt-dlp: {fallback_text}") from fallback_error
+            else:
+                raise RuntimeError(f"Could not download '{title}' with yt-dlp: {error_text}") from error
 
         if not info:
             return None

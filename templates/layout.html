@@ -363,6 +363,128 @@
                 return data;
             }
 
+            const downloadTaskStorageKey = 'python-playlists.active-download-tasks';
+            const activeDownloadPolls = new Set();
+
+            function readStoredDownloadTasks() {
+                try {
+                    const tasks = JSON.parse(sessionStorage.getItem(downloadTaskStorageKey) || '{}');
+                    return tasks && typeof tasks === 'object' && !Array.isArray(tasks) ? tasks : {};
+                } catch (error) {
+                    return {};
+                }
+            }
+
+            function storeDownloadTask(taskId, taskInfo) {
+                try {
+                    const tasks = readStoredDownloadTasks();
+                    tasks[taskId] = taskInfo;
+                    sessionStorage.setItem(downloadTaskStorageKey, JSON.stringify(tasks));
+                } catch (error) {
+                    return false;
+                }
+                return true;
+            }
+
+            function removeStoredDownloadTask(taskId) {
+                try {
+                    const tasks = readStoredDownloadTasks();
+                    delete tasks[taskId];
+                    if (Object.keys(tasks).length) {
+                        sessionStorage.setItem(downloadTaskStorageKey, JSON.stringify(tasks));
+                    } else {
+                        sessionStorage.removeItem(downloadTaskStorageKey);
+                    }
+                } catch (error) {
+                    return;
+                }
+            }
+
+            async function pollDownloadTask(taskId) {
+                if (activeDownloadPolls.has(taskId)) {
+                    return;
+                }
+
+                activeDownloadPolls.add(taskId);
+                const downloadToast = createFetchToast('Playlist download running.');
+                let networkFailures = 0;
+
+                try {
+                    while (true) {
+                        await new Promise(resolve => window.setTimeout(resolve, networkFailures >= 5 ? 5000 : 3000));
+                        let statusResponse;
+                        try {
+                            statusResponse = await fetch(`/download/tasks/${encodeURIComponent(taskId)}`, { cache: 'no-store' });
+                        } catch (error) {
+                            networkFailures += 1;
+                            continue;
+                        }
+
+                        if (statusResponse.status === 404) {
+                            await dismissFetchToast(downloadToast);
+                            removeStoredDownloadTask(taskId);
+                            showToast('Download status expired or is no longer available.', 'warning');
+                            return;
+                        }
+
+                        let statusData;
+                        try {
+                            statusData = await statusResponse.json();
+                        } catch (error) {
+                            networkFailures += 1;
+                            continue;
+                        }
+                        if (!statusResponse.ok) {
+                            networkFailures += 1;
+                            continue;
+                        }
+                        networkFailures = 0;
+
+                        if (statusData.status === 'completed' || statusData.status === 'failed') {
+                            await dismissFetchToast(downloadToast);
+                            removeStoredDownloadTask(taskId);
+                            if (statusData.status === 'failed') {
+                                showToast(statusData.error || 'Playlist download failed.', 'danger');
+                                return;
+                            }
+
+                            const downloaded = statusData.downloadedCount;
+                            const skipped = statusData.skippedCount;
+                            const failed = statusData.failedCount;
+                            const failures = statusData.failedStreams || [];
+                            let message = `Download finished: ${downloaded} downloaded; ${skipped} skipped; ${failed} failed.`;
+                            if (failed > 0 && failures.length > 0) {
+                                message += ` Failed: ${failures.map(failure => failure.name).filter(Boolean).join(', ')}.`;
+                            }
+                            showToast(message, failed > 0 ? 'warning' : 'success');
+                            return;
+                        }
+                    }
+                } catch (error) {
+                    await dismissFetchToast(downloadToast);
+                    removeStoredDownloadTask(taskId);
+                    showToast(error.message || 'Playlist download status could not be read.', 'danger');
+                } finally {
+                    activeDownloadPolls.delete(taskId);
+                }
+            }
+
+            function resumeActiveDownloads() {
+                const tasks = readStoredDownloadTasks();
+                Object.entries(tasks).forEach(([taskId, taskInfo]) => {
+                    pollDownloadTask(taskId);
+                });
+
+                const downloadTaskId = new URLSearchParams(window.location.search).get('downloadTask');
+                if (downloadTaskId) {
+                    storeDownloadTask(downloadTaskId, { pageUrl: window.location.pathname });
+                    pollDownloadTask(downloadTaskId);
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('downloadTask');
+                    window.history.replaceState({}, document.title, url.pathname + url.search);
+                }
+            }
+
             async function startPlaylistFetch(fetchButton) {
                 fetchButton.disabled = true;
                 const fetchToast = createFetchToast('Playlist fetch started.');
@@ -429,9 +551,13 @@
             });
 
             if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', resumeActiveFetches, { once: true });
+                document.addEventListener('DOMContentLoaded', () => {
+                    resumeActiveFetches();
+                    resumeActiveDownloads();
+                }, { once: true });
             } else {
                 resumeActiveFetches();
+                resumeActiveDownloads();
             }
         </script>
     </body>

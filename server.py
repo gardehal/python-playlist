@@ -56,8 +56,12 @@ print("Initializing ServerRefactor")
 
 fetchTasks = {}
 activeFetchTasks = {}
+downloadTasks = {}
+activeDownloadTasks = {}
+downloadTasksLock = threading.Lock()
 fetchTasksLock = threading.Lock()
 fetchTaskRetentionSeconds = 300
+downloadTaskRetentionSeconds = 300
 
 
 def cleanupFetchTasks(now=None):
@@ -72,6 +76,20 @@ def cleanupFetchTasks(now=None):
         task = fetchTasks.pop(taskId)
         if activeFetchTasks.get(task["playlistId"]) == taskId:
             activeFetchTasks.pop(task["playlistId"], None)
+
+
+def cleanupDownloadTasks(now=None):
+    now = now or time.time()
+    expiredTaskIds = [
+        taskId
+        for taskId, task in downloadTasks.items()
+        if task["status"] in {"completed", "failed"}
+        and now - task["finishedAt"] >= downloadTaskRetentionSeconds
+    ]
+    for taskId in expiredTaskIds:
+        task = downloadTasks.pop(taskId)
+        if activeDownloadTasks.get(task["playlistId"]) == taskId:
+            activeDownloadTasks.pop(task["playlistId"], None)
               
 def reloadPage():
     return redirect(request.referrer or url_for("index"))
@@ -621,23 +639,94 @@ def downloadPlaylist(playlistId):
         flash(str(error), "warning")
         return redirect(url_for("playlistsDetails", id=playlist.id), code=303)
     
-    flash(f"Download running in background...", "info")
-    def runDownload():
-        try:
-            downloadPlaylistUseCase.execute(
-                playlist.id,
-                audio_only=audioOnly,
-                album=album,
-                artist=artist,
-                year=year,
-                genre=genre,
-            )
-        except Exception:
-            app.logger.exception("Background playlist download failed")
+    taskId = str(uuid.uuid4())
+    startDownload = False
+    with downloadTasksLock:
+        cleanupDownloadTasks()
+        existingTaskId = activeDownloadTasks.get(playlist.id)
+        existingTask = downloadTasks.get(existingTaskId)
+        if existingTask and existingTask["status"] in {"pending", "running"}:
+            taskId = existingTaskId
+        else:
+            downloadTasks[taskId] = {
+                "playlistId": playlist.id,
+                "status": "pending",
+                "downloadedCount": 0,
+                "skippedCount": 0,
+                "failedCount": 0,
+                "failedStreams": [],
+                "error": None,
+                "finishedAt": None,
+            }
+            activeDownloadTasks[playlist.id] = taskId
+            startDownload = True
 
-    threading.Thread(target= runDownload, daemon= True).start()
-    
-    return redirect(url_for("playlistsDetails", id=playlist.id), code=303)
+    if startDownload:
+        def runDownload():
+                with downloadTasksLock:
+                    task = downloadTasks.get(taskId)
+                    if task is not None:
+                        task["status"] = "running"
+                try:
+                    result = downloadPlaylistUseCase.execute(
+                        playlist.id,
+                        audio_only=audioOnly,
+                        album=album,
+                        artist=artist,
+                        year=year,
+                        genre=genre,
+                    )
+                    failed_streams = [dict(failure) for failure in getattr(result, "failed_streams", ())]
+                    for failure in failed_streams:
+                        app.logger.warning(
+                            "Playlist download failed for '%s': %s",
+                            failure["name"],
+                            failure["reason"],
+                        )
+                    with downloadTasksLock:
+                        task = downloadTasks.get(taskId)
+                        if task is not None:
+                            task["status"] = "completed"
+                            task["downloadedCount"] = result.downloaded_count
+                            task["skippedCount"] = result.skipped_count
+                            task["failedCount"] = result.failed_count
+                            task["failedStreams"] = failed_streams
+                            task["finishedAt"] = time.time()
+                except Exception as error:
+                    app.logger.exception("Background playlist download failed")
+                    with downloadTasksLock:
+                        task = downloadTasks.get(taskId)
+                        if task is not None:
+                            task["status"] = "failed"
+                            task["error"] = str(error) or "Playlist download failed."
+                            task["failedCount"] = 1
+                            task["finishedAt"] = time.time()
+
+        threading.Thread(target=runDownload, daemon=True).start()
+
+    flash(f"Download running in background...", "info")
+    return redirect(
+        url_for("playlistsDetails", id=playlist.id, downloadTask=taskId),
+        code=303,
+    )
+
+
+@app.route("/download/tasks/<taskId>")
+def downloadTaskStatus(taskId):
+    with downloadTasksLock:
+        cleanupDownloadTasks()
+        task = downloadTasks.get(taskId)
+        if task is None:
+            return jsonify({"error": "Download task was not found or has expired."}), 404
+        return jsonify({
+            "taskId": taskId,
+            "status": task["status"],
+            "downloadedCount": task["downloadedCount"],
+            "skippedCount": task["skippedCount"],
+            "failedCount": task["failedCount"],
+            "failedStreams": task["failedStreams"],
+            "error": task["error"],
+        })
 
 @app.route("/prune/<playlistId>")
 def prunePlaylist(playlistId):

@@ -165,6 +165,8 @@ class MainRefactor:
                     f"Downloaded {result.downloaded_count}; skipped {result.skipped_count}; "
                     f"failed {result.failed_count}."
                 )
+                for failure in getattr(result, "failed_streams", ()):
+                    printS(f'Failed stream "{failure["name"]}": {failure["reason"]}')
         elif command in (CommandHitValues.ADD_STREAM, CommandHitValues.ADD_MULTIPLE_STREAMS):
             playlist_id = self._resolve_playlist_ids(arguments[self.commands.playlistIdsArgumentName])[0]
             uris = arguments[self.commands.uriArgumentName]

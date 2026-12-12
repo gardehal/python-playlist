@@ -286,6 +286,11 @@ class QueueStreamNamingTests(unittest.TestCase):
         self.assertIn(b'class="toast-container position-fixed top-0 end-0 p-3"', response.data)
         self.assertIn(b"sessionStorage.setItem(fetchTaskStorageKey", response.data)
         self.assertIn(b"resumeActiveFetches", response.data)
+        self.assertIn(b"pollDownloadTask(taskId)", response.data)
+        self.assertIn(b"resumeActiveDownloads", response.data)
+        self.assertIn(b"Download finished:", response.data)
+        self.assertIn(b"pollDownloadTask(taskId)", response.data)
+        self.assertIn(b"resumeActiveDownloads", response.data)
         self.assertIn(b"pollFetchTask(taskId, taskInfo, matchingButton)", response.data)
         self.assertIn(b"networkFailures >= 5 ? 5000 : 3000", response.data)
         self.assertNotIn(b"A fetch is already running for this playlist.", response.data)
@@ -634,6 +639,131 @@ class DownloadNamingTests(unittest.TestCase):
         self.assertEqual(str(tags["TDRC"].text[0]), metadata.year)
         self.assertEqual(tags["TCON"].text[0], metadata.genre)
         self.assertEqual(tags["TRCK"].text[0], "2/8")
+
+    def test_audio_http_403_retries_with_combined_format_and_succeeds(self):
+        formats = []
+
+        class RecoveryYoutubeDL:
+            def __init__(self, options):
+                self.options = dict(options)
+                formats.append(self.options["format"])
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                return False
+
+            def extract_info(self, uri, download):
+                if not download:
+                    return {"title": "Recovered video"}
+                if self.options["format"] == "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best":
+                    raise __import__("yt_dlp").utils.DownloadError("HTTP Error 403: Forbidden")
+                path = self.options["outtmpl"].replace("%(ext)s", "mp3")
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb"):
+                    pass
+                return {"filepath": path}
+
+        metadata = AudioDownloadMetadata(
+            title="Recovered video",
+            album="Album",
+            artist=None,
+            year=None,
+            genre=None,
+            track_number=1,
+            track_total=1,
+        )
+        with tempfile.TemporaryDirectory(dir="tests") as storage_path:
+            with patch("infrastructure.providers.ytdlp_stream_download_provider.yt_dlp.YoutubeDL", RecoveryYoutubeDL):
+                path = YtDlpStreamDownloadProvider(storage_path).download_stream(
+                    "https://youtube.com/watch?v=recovery",
+                    "Playlist",
+                    audio_only=True,
+                    metadata=metadata,
+                )
+
+        self.assertTrue(path.endswith(".mp3"))
+        self.assertEqual(formats[1], "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best")
+        self.assertEqual(formats[2], "18/bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best")
+
+    def test_audio_http_403_retries_with_combined_format_before_error(self):
+        formats = []
+
+        class ForbiddenOnceYoutubeDL:
+            def __init__(self, options):
+                self.options = dict(options)
+                formats.append(self.options["format"])
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                return False
+
+            def extract_info(self, uri, download):
+                if download:
+                    raise __import__("yt_dlp").utils.DownloadError("HTTP Error 403: Forbidden")
+                return {"title": "Restricted video"}
+
+        metadata = AudioDownloadMetadata(
+            title="Restricted video",
+            album="Album",
+            artist=None,
+            year=None,
+            genre=None,
+            track_number=1,
+            track_total=1,
+        )
+        with tempfile.TemporaryDirectory(dir="tests") as storage_path:
+            with patch("infrastructure.providers.ytdlp_stream_download_provider.yt_dlp.YoutubeDL", ForbiddenOnceYoutubeDL):
+                with self.assertRaisesRegex(RuntimeError, "No usable format succeeded"):
+                    YtDlpStreamDownloadProvider(storage_path).download_stream(
+                        "https://youtube.com/watch?v=restricted",
+                        "Playlist",
+                        audio_only=True,
+                        metadata=metadata,
+                    )
+
+        self.assertEqual(len(formats), 3)
+        self.assertEqual(formats[0], "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best")
+        self.assertEqual(formats[1], "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best")
+        self.assertEqual(formats[2], "18/bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best")
+
+    def test_audio_http_403_raises_actionable_download_error(self):
+        class ForbiddenYoutubeDL:
+            def __init__(self, options):
+                self.options = dict(options)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                return False
+
+            def extract_info(self, uri, download):
+                if download:
+                    raise __import__("yt_dlp").utils.DownloadError("HTTP Error 403: Forbidden")
+                return {"title": "Restricted video"}
+
+        metadata = AudioDownloadMetadata(
+            title="Restricted video",
+            album="Album",
+            artist=None,
+            year=None,
+            genre=None,
+            track_number=1,
+            track_total=1,
+        )
+        with tempfile.TemporaryDirectory(dir="tests") as storage_path:
+            with patch("infrastructure.providers.ytdlp_stream_download_provider.yt_dlp.YoutubeDL", ForbiddenYoutubeDL):
+                with self.assertRaisesRegex(RuntimeError, "HTTP 403 Forbidden"):
+                    YtDlpStreamDownloadProvider(storage_path).download_stream(
+                        "https://youtube.com/watch?v=restricted",
+                        "Playlist",
+                        audio_only=True,
+                        metadata=metadata,
+                    )
 
     def test_video_and_audio_filenames_include_timestamp_and_sanitized_title(self):
         class FakeYoutubeDL:

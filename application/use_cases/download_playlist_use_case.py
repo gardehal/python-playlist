@@ -11,6 +11,7 @@ class DownloadPlaylistResult(NamedTuple):
     downloaded_count: int
     skipped_count: int
     failed_count: int
+    failed_streams: tuple = ()
 
 
 class DownloadPlaylistUseCase:
@@ -73,6 +74,7 @@ class DownloadPlaylistUseCase:
         downloaded_count = 0
         skipped_count = 0
         failed_count = 0
+        failed_streams = []
         track_total = len(playlist.streamIds)
         first_video_thumbnail_url = None
         if audio_only:
@@ -109,8 +111,13 @@ class DownloadPlaylistUseCase:
                     audio_only,
                     metadata=audio_metadata,
                 )
-            except Exception:
+            except Exception as error:
                 failed_count += 1
+                failed_streams.append({
+                    "streamId": stream.id,
+                    "name": stream.name or "",
+                    "reason": str(error),
+                })
                 continue
 
             if result:
@@ -118,4 +125,4 @@ class DownloadPlaylistUseCase:
             else:
                 failed_count += 1
 
-        return DownloadPlaylistResult(downloaded_count, skipped_count, failed_count)
+        return DownloadPlaylistResult(downloaded_count, skipped_count, failed_count, tuple(failed_streams))

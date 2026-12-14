@@ -35,7 +35,8 @@ Business logic, Flask routes, CLI controllers, and data access began in a tightl
 - [x] Migrate `server_refactor.py` routes to application use cases and Ports; no direct repository or legacy-service references remain in the routes.
 - [x] Resolve the `CreateStreamSourceUseCase` validation contract using the form's name/URI length limits, optional URI behavior, and supported source type IDs.
 - [x] Stage a YouTube channel-feed port and yt-dlp extractor without changing active fetch wiring.
-- [ ] Implement playlist-level fetch orchestration and persistence behind the existing fetch contract; cover ordering, duplicate policy, source state, failures and supported source types before a hard cutover.
+- [x] Characterize legacy fetch ordering, `takeNewOnly`, disabled/missing sources, per-source failures, source cursor updates, duplicate name/URI filtering, and the `alwaysDownload` path with isolated fakes.
+- [ ] Implement playlist-level fetch orchestration and persistence behind the existing fetch contract; cover the characterized ordering, duplicate policy, source state, failures and supported source types before a hard cutover.
 - [ ] Replace the transitional fetch service adapter only after parity validation and an explicit cutover decision.
 - [x] Replace the transitional download service adapter with `YtDlpStreamDownloadProvider` and preserve playlist output directories plus audio/video format selection.
 - [ ] Complete CLI command parity in `Main.py`: search, restore, playlist purge/reset/export, playback, stream/source deletion, and legacy data-refactor commands; verify any intentionally unsupported command is explicitly agreed.
@@ -51,7 +52,7 @@ Business logic, Flask routes, CLI controllers, and data access began in a tightl
 - [ ] Finish the active Flask route matrix for missing records, validation, async failures, and templates; current suite covers selected routes, not every route.
 - [ ] Finish entrypoint/deployment review and rollback readiness. No dedicated launch scripts were found; README examples still invoke lowercase `main.py`, while the active file is `Main.py` (works on Windows, but case-sensitive environments need checking).
 - [x] Switch the refactored entrypoints into `server.py` and `Main.py`; the user retained the old versions.
-- [x] Run the available test suite and compile the active server plus changed tests; the latest recorded run passed 108 tests.
+- [x] Run the available test suite and compile the active server plus changed tests; the latest recorded run passed 110 tests.
 - [ ] Complete post-swap verification with CLI workflows against temporary storage and confirm launch/rollback readiness.
 - [x] Implement `CompositionRoot` and use it to wire repositories, `YoutubeProvider`, and use cases in `server_refactor.py`.
 
@@ -81,6 +82,7 @@ Original file checklist retained as an historical snapshot; current status is tr
 - The refactored routes are now active in `server.py` and use CompositionRoot use cases; fetch temporarily uses a lazy Infrastructure adapter around the existing service.
 - The staged `YoutubeChannelFeedProvider` port and `YoutubeProvider.fetch_channel()` only extract YouTube channel entries; they do not persist or link streams and are not used by the active fetch path. The default `CompositionRoot` remains on `LegacyFetchServiceAdapter`.
 - Legacy `PlaylistService.addStreams()` checks existing playlist stream names and URIs when duplicates are disallowed; the newer `AddStreamToPlaylistUseCase` only checks stream IDs. Preserve or explicitly decide this difference before replacing fetch. Also verify source cursor/timestamps, multi-source behavior, Odysee and other existing source paths, and `alwaysDownload` before cutover.
+- Legacy `FetchService.fetch()` has an `alwaysDownload` defect: it loops over `fetchedStreams[0]` rather than `fetchedStreams`, raising `TypeError` for a normal `QueueStream`. The replacement should fix this, not preserve it.
 - The refactored CLI is now active in `Main.py`. It handles commands with existing use cases and explicitly reports unmigrated legacy-only commands; CLI parity is still incomplete.
 - Existing route tests cover selected flows with stubs; passing tests or compiling does not establish web or CLI feature parity. The swap occurred before all verification gates were complete.
 - Active StreamSource create/update routes and use cases do not currently pass `backgroundContent` or `alwaysDownload`; the old `server_old.py` handlers did. The create use case normalizes string source-type IDs, but the edit form passes its `SelectField` value to the update use case, which assigns it unchanged. The legacy fetch dispatcher compares that ID with integer enum values.
@@ -102,6 +104,7 @@ Original file checklist retained as an historical snapshot; current status is tr
 - On 2026-12-03, the full suite passed 97 tests and the active server plus changed test modules compiled. User-confirmed GUI coverage includes playlist-scoped create destinations, create/edit post/redirect/get, delete/cancel flows, flash messages, dynamic fetch rows, and watched toggles. This does not complete the CLI, full-route, temporary-storage, or rollback checks above.
 - On 2026-12-06, the full suite passed 99 tests after the fetch CSRF-token fix; compilation and `git diff --check` passed. The Hexagonal remaining items were rechecked against the active code and existing tests; no new tests were run for this plan review.
 - The staged YouTube feed port/extractor passed fake-yt-dlp tests for metadata, ordering, invalid entries, batch validation and extraction errors; a composition test confirms the legacy fetch adapter remains the default. The full suite passed 108 tests; no live fetch or cutover was performed.
+- Step 1 characterization tests cover legacy fetch orchestration, YouTube `takeNewOnly` ordering, duplicate name/URI filtering, source cursor updates and per-source failure continuation, and reveal the `alwaysDownload` defect. The full suite passed 110 tests; active wiring remains on the legacy adapter.
 
 ## Results
 

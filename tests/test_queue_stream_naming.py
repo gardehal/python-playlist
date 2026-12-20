@@ -179,11 +179,13 @@ class QueueStreamNamingTests(unittest.TestCase):
         playlist_details = SimpleNamespace(playlist=playlist, queue_streams=[], stream_sources=[])
         stream_source = SimpleNamespace(id="source-saved", name="Saved source")
         linked = Mock()
+        create_source = Mock(return_value=stream_source)
+        update_source = Mock(return_value=stream_source)
         with patch.object(server, "getPlaylistUseCase", SimpleNamespace(execute=lambda playlist_id: playlist)), \
                patch.object(server, "getPlaylistDetailsUseCase", SimpleNamespace(execute=lambda playlist_id: playlist_details)), \
              patch.object(server, "getStreamSourceDetailsUseCase", SimpleNamespace(execute=lambda source_id: stream_source)), \
-             patch.object(server, "createStreamSourceUseCase", SimpleNamespace(execute=lambda **kwargs: stream_source)), \
-             patch.object(server, "updateStreamSourceUseCase", SimpleNamespace(execute=lambda **kwargs: stream_source)), \
+             patch.object(server, "createStreamSourceUseCase", SimpleNamespace(execute=create_source)), \
+             patch.object(server, "updateStreamSourceUseCase", SimpleNamespace(execute=update_source)), \
              patch.object(server, "addStreamSourceToPlaylistUseCase", SimpleNamespace(execute=linked)):
             with server.app.test_client() as client:
                 for path, expected in (
@@ -191,11 +193,23 @@ class QueueStreamNamingTests(unittest.TestCase):
                     ("/streamSources/edit/source-saved", "/streamSources/source-saved"),
                 ):
                     with self.subTest(path=path):
-                        response = client.post(path, data={"name": "Saved source", "streamSourceTypeId": "2"})
+                        response = client.post(path, data={
+                            "name": "Saved source",
+                            "uri": "https://youtube.com/@channel",
+                            "isWeb": "y",
+                            "streamSourceTypeId": "2",
+                            "enableFetch": "y",
+                            "backgroundContent": "y",
+                            "alwaysDownload": "y",
+                        })
                         self.assertEqual(response.status_code, 303)
                         self.assertEqual(response.headers["Location"], expected)
                         self.assertEqual(client.get(response.headers["Location"]).status_code, 200)
 
+        for use_case in (create_source, update_source):
+            self.assertTrue(use_case.call_args.kwargs["background_content"])
+            self.assertTrue(use_case.call_args.kwargs["always_download"])
+            self.assertEqual(use_case.call_args.kwargs["stream_source_type_id"], "2")
         linked.assert_called_once_with("playlist-saved", "source-saved")
 
     def test_invalid_playlist_form_does_not_redirect_or_save(self):

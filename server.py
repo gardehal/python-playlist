@@ -414,6 +414,8 @@ def streamSourcesCreate(playlistId: str):
                 is_web=form.isWeb.data,
                 stream_source_type_id=form.streamSourceTypeId.data,
                 enable_fetch=form.enableFetch.data,
+                background_content=form.backgroundContent.data,
+                always_download=form.alwaysDownload.data,
             )
             addStreamSourceToPlaylistUseCase.execute(playlistId, createResult.id)
             flash(f"Created StreamSource: {createResult.name}", "success")
@@ -451,6 +453,8 @@ def streamSourcesEdit(id: str):
                 is_web=form.isWeb.data,
                 stream_source_type_id=form.streamSourceTypeId.data,
                 enable_fetch=form.enableFetch.data,
+                background_content=form.backgroundContent.data,
+                always_download=form.alwaysDownload.data,
             )
             flash(f"Updated StreamSource: {updateResult.name}", "success")
             return redirect(url_for("streamSourcesDetails", id=id), code=303)

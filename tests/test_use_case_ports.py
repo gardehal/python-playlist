@@ -517,12 +517,16 @@ class StreamSourceUseCaseTests(unittest.TestCase):
             is_web=True,
             stream_source_type_id=2,
             enable_fetch=True,
+            background_content=True,
+            always_download=True,
         )
 
         self.assertIs(self.repository.saved[0], source)
         self.assertEqual(source.name, "Channel")
         self.assertEqual(source.streamSourceTypeId, 2)
         self.assertTrue(source.enableFetch)
+        self.assertTrue(source.backgroundContent)
+        self.assertTrue(source.alwaysDownload)
 
     def test_create_normalizes_name_and_string_type_id_and_accepts_empty_uri(self):
         source = CreateStreamSourceUseCase(self.repository).execute(
@@ -570,6 +574,39 @@ class StreamSourceUseCaseTests(unittest.TestCase):
         self.assertEqual(existing.uri, "https://example.com/channel")
         self.assertFalse(existing.enableFetch)
         self.assertIs(self.repository.saved[-1], existing)
+
+    def test_update_normalizes_type_id_and_persists_background_flags(self):
+        existing = StreamSource(name="Before", id="ss-flags")
+        self.repository.stream_sources[existing.id] = existing
+        use_case = UpdateStreamSourceUseCase(self.repository)
+
+        result = use_case.execute(
+            existing.id,
+            stream_source_type_id="2",
+            background_content=True,
+            always_download=True,
+        )
+
+        self.assertIs(result, existing)
+        self.assertEqual(existing.streamSourceTypeId, 2)
+        self.assertTrue(existing.backgroundContent)
+        self.assertTrue(existing.alwaysDownload)
+        self.assertIs(self.repository.saved[-1], existing)
+
+    def test_update_rejects_invalid_type_id_without_mutating_source(self):
+        existing = StreamSource(name="Before", streamSourceTypeId=2, id="ss-invalid-type")
+        self.repository.stream_sources[existing.id] = existing
+
+        with self.assertRaisesRegex(StreamSourceError, "not supported"):
+            UpdateStreamSourceUseCase(self.repository).execute(
+                existing.id,
+                name="After",
+                stream_source_type_id="999",
+            )
+
+        self.assertEqual(existing.name, "Before")
+        self.assertEqual(existing.streamSourceTypeId, 2)
+        self.assertEqual(self.repository.saved, [])
 
     def test_update_missing_stream_source_raises_domain_error(self):
         use_case = UpdateStreamSourceUseCase(self.repository)
@@ -1135,7 +1172,13 @@ class BaseServiceRepositoryAdapterTests(unittest.TestCase):
             (
                 "infrastructure.repositories.base_service_stream_source_repository.Settings",
                 BaseServiceStreamSourceRepository,
-                StreamSource(name="Source", uri="https://example.com/source"),
+                StreamSource(
+                    name="Source",
+                    uri="https://example.com/source",
+                    streamSourceTypeId=2,
+                    backgroundContent=True,
+                    alwaysDownload=True,
+                ),
                 "Source",
             ),
         ]
@@ -1159,6 +1202,10 @@ class BaseServiceRepositoryAdapterTests(unittest.TestCase):
                     self.assertEqual(len(all_entities), 1)
                     self.assertEqual(all_entities[0].id, entity.id)
                     self.assertEqual(all_entities[0].name, "Updated")
+                    if isinstance(entity, StreamSource):
+                        self.assertEqual(all_entities[0].streamSourceTypeId, 2)
+                        self.assertTrue(all_entities[0].backgroundContent)
+                        self.assertTrue(all_entities[0].alwaysDownload)
 
                     repository.delete(entity.id)
                     self.assertIsNone(repository.get_by_id(entity.id))

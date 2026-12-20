@@ -1,7 +1,7 @@
 from ports.stream_source_repository import StreamSourceRepository
 from model.StreamSource import StreamSource
 from exceptions.domain_exceptions import StreamSourceError
-from enums.StreamSourceType import StreamSourceType
+from application.use_cases.stream_source_validation import normalize_stream_source_type_id
 
 MAX_NAME_LENGTH = 200
 MAX_URI_LENGTH = 200
@@ -15,7 +15,8 @@ class CreateStreamSourceUseCase:
         self._stream_source_repository = stream_source_repository
 
     def execute(self, name: str, uri: str, is_web: bool, 
-                stream_source_type_id: int = 0, enable_fetch: bool = True) -> StreamSource:
+                stream_source_type_id: int = 0, enable_fetch: bool = True,
+                background_content: bool = False, always_download: bool = False) -> StreamSource:
         """
         Executes the logic to create a new stream source.
 
@@ -37,23 +38,16 @@ class CreateStreamSourceUseCase:
         if normalized_uri is not None and len(normalized_uri) > MAX_URI_LENGTH:
             raise StreamSourceError(f"Stream source URI cannot exceed {MAX_URI_LENGTH} characters.")
 
-        if isinstance(stream_source_type_id, bool) or not isinstance(stream_source_type_id, (int, str)):
-            raise StreamSourceError("Stream source type ID must be a valid type number.")
-        try:
-            normalized_type_id = int(stream_source_type_id)
-        except ValueError as error:
-            raise StreamSourceError("Stream source type ID must be a valid type number.") from error
-
-        valid_type_ids = {0, *(source_type.value for source_type in StreamSourceType)}
-        if normalized_type_id not in valid_type_ids:
-            raise StreamSourceError(f"Stream source type ID {normalized_type_id} is not supported.")
+        normalized_type_id = normalize_stream_source_type_id(stream_source_type_id)
 
         new_source = StreamSource(
             name=normalized_name,
             uri=normalized_uri,
             isWeb=is_web,
             streamSourceTypeId=normalized_type_id,
-            enableFetch=enable_fetch
+            enableFetch=enable_fetch,
+            backgroundContent=background_content,
+            alwaysDownload=always_download,
         )
         
         self._stream_source_repository.save(new_source)

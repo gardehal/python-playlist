@@ -44,15 +44,15 @@ Business logic, Flask routes, CLI controllers, and data access began in a tightl
 - [ ] Check CLI behavior against the retained old entrypoint for remaining command arguments, output, error handling, and exit status; add parser-to-use-case tests using isolated repositories.
 - [x] Verify active QueueStream create/edit and playlist linking route through use cases; route regression tests cover these paths.
 - [x] Verify StreamSource type choices and numeric-string type normalization in the active create path.
-- [ ] Restore StreamSource `backgroundContent` and `alwaysDownload` persistence through the active create/edit use cases and routes; the retained old handlers supported these fields.
-- [ ] Normalize and validate StreamSource type IDs on edit; the form supplies a string and the update use case currently assigns it directly, while legacy fetch dispatch compares IDs with integers.
+- [x] Restore StreamSource `backgroundContent` and `alwaysDownload` persistence through active create/edit use cases and routes.
+- [x] Normalize and validate StreamSource type IDs on edit before mutating the entity.
 - [x] Manually smoke-test the swapped web app: user reports common Playlist, QueueStream, and StreamSource create/edit/delete actions, playlist import/download, and repeated pulls/fetches work.
 - [ ] Complete end-to-end CLI/web workflow tests against temporary JSON storage, including persistence after reload and cross-entrypoint visibility. Current tests cover repository CRUD and YouTube import, but not the full workflow matrix.
 - [ ] Complete isolated fetch/source and download edge-case coverage. Existing tests cover YouTube import errors/empty results, playback URL mapping, download options, and selected async failures; the transitional fetch adapter and approved live-data scenarios remain unverified.
 - [ ] Finish the active Flask route matrix for missing records, validation, async failures, and templates; current suite covers selected routes, not every route.
 - [ ] Finish entrypoint/deployment review and rollback readiness. No dedicated launch scripts were found; README examples still invoke lowercase `main.py`, while the active file is `Main.py` (works on Windows, but case-sensitive environments need checking).
 - [x] Switch the refactored entrypoints into `server.py` and `Main.py`; the user retained the old versions.
-- [x] Run the available test suite and compile the active server plus changed tests; the latest recorded run passed 110 tests.
+- [x] Run the available test suite and compile the active server plus changed tests; the latest recorded run passed 112 tests.
 - [ ] Complete post-swap verification with CLI workflows against temporary storage and confirm launch/rollback readiness.
 - [x] Implement `CompositionRoot` and use it to wire repositories, `YoutubeProvider`, and use cases in `server_refactor.py`.
 
@@ -85,7 +85,7 @@ Original file checklist retained as an historical snapshot; current status is tr
 - Legacy `FetchService.fetch()` has an `alwaysDownload` defect: it loops over `fetchedStreams[0]` rather than `fetchedStreams`, raising `TypeError` for a normal `QueueStream`. The replacement should fix this, not preserve it.
 - The refactored CLI is now active in `Main.py`. It handles commands with existing use cases and explicitly reports unmigrated legacy-only commands; CLI parity is still incomplete.
 - Existing route tests cover selected flows with stubs; passing tests or compiling does not establish web or CLI feature parity. The swap occurred before all verification gates were complete.
-- Active StreamSource create/update routes and use cases do not currently pass `backgroundContent` or `alwaysDownload`; the old `server_old.py` handlers did. The create use case normalizes string source-type IDs, but the edit form passes its `SelectField` value to the update use case, which assigns it unchanged. The legacy fetch dispatcher compares that ID with integer enum values.
+- Active StreamSource create/update routes pass `backgroundContent` and `alwaysDownload` through the use cases. Both create and update normalize/validate type IDs before persistence; update rejects invalid IDs without partially mutating the entity.
 - `Main.py` currently reports search, restore, playlist purge/reset/export, playback, and stream/source deletion as unmigrated. It explicitly rejects fetch date ranges, custom download options, prune flags, and background-content sources. Playlist ID/index resolution and prune/purge confirmations are implemented for supported paths; playlist delete does not prompt for confirmation.
 - The audio-only plan's decision to drop custom naming/output-directory options applies to that workflow; whether the legacy video CLI should regain those options remains undecided.
 - The local-filesystem provider adapter is deferred at the user's request because the original implementation did not work; it is excluded from active Todos.
@@ -105,6 +105,7 @@ Original file checklist retained as an historical snapshot; current status is tr
 - On 2026-12-06, the full suite passed 99 tests after the fetch CSRF-token fix; compilation and `git diff --check` passed. The Hexagonal remaining items were rechecked against the active code and existing tests; no new tests were run for this plan review.
 - The staged YouTube feed port/extractor passed fake-yt-dlp tests for metadata, ordering, invalid entries, batch validation and extraction errors; a composition test confirms the legacy fetch adapter remains the default. The full suite passed 108 tests; no live fetch or cutover was performed.
 - Step 1 characterization tests cover legacy fetch orchestration, YouTube `takeNewOnly` ordering, duplicate name/URI filtering, source cursor updates and per-source failure continuation, and reveal the `alwaysDownload` defect. The full suite passed 110 tests; active wiring remains on the legacy adapter.
+- Step 2 now persists StreamSource `backgroundContent` and `alwaysDownload` on create/edit and normalizes type IDs on both paths. Tests cover route propagation, invalid-ID atomicity and real JSON save/reload. The full suite passed 112 tests; fetch wiring is unchanged.
 
 ## Results
 

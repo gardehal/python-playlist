@@ -11,6 +11,7 @@ from application.use_cases.delete_playlist_use_case import DeletePlaylistUseCase
 from application.use_cases.delete_queue_stream_use_case import DeleteQueueStreamUseCase
 from application.use_cases.delete_stream_source_use_case import DeleteStreamSourceUseCase
 from application.use_cases.download_playlist_use_case import DownloadPlaylistUseCase
+from application.use_cases.fetch_playlist_from_sources_use_case import FetchPlaylistFromSourcesUseCase
 from application.use_cases.fetch_playlist_use_case import FetchPlaylistUseCase
 from application.use_cases.get_soft_deleted_entities_use_case import GetSoftDeletedEntitiesUseCase
 from application.use_cases.get_all_playlists_use_case import GetAllPlaylistsUseCase
@@ -27,18 +28,21 @@ from application.use_cases.toggle_queue_stream_watched_use_case import ToggleQue
 from application.use_cases.update_playlist_use_case import UpdatePlaylistUseCase
 from application.use_cases.update_queue_stream_use_case import UpdateQueueStreamUseCase
 from application.use_cases.update_stream_source_use_case import UpdateStreamSourceUseCase
-from infrastructure.providers.youtube_provider import YoutubeProvider
+from infrastructure.providers.odysee_rss_feed_provider import OdyseeRssFeedProvider
 from infrastructure.providers.legacy_fetch_service_adapter import LegacyFetchServiceAdapter
+from infrastructure.providers.youtube_provider import YoutubeProvider
 from infrastructure.providers.ytdlp_stream_download_provider import YtDlpStreamDownloadProvider
 from infrastructure.repositories.base_service_playlist_repository import BaseServicePlaylistRepository
 from infrastructure.repositories.base_service_queue_stream_repository import BaseServiceQueueStreamRepository
 from infrastructure.repositories.base_service_stream_source_repository import BaseServiceStreamSourceRepository
 from ports.external_stream_provider import ExternalStreamProvider
+from ports.odysee_channel_feed_provider import OdyseeChannelFeedProvider
 from ports.playlist_repository import PlaylistRepository
 from ports.playlist_fetch_provider import PlaylistFetchProvider
 from ports.queue_stream_repository import QueueStreamRepository
 from ports.stream_source_repository import StreamSourceRepository
 from ports.stream_download_provider import StreamDownloadProvider
+from ports.youtube_channel_feed_provider import YoutubeChannelFeedProvider
 
 
 class CompositionRoot:
@@ -50,6 +54,8 @@ class CompositionRoot:
         external_stream_provider: Optional[ExternalStreamProvider] = None,
         playlist_fetch_provider: Optional[PlaylistFetchProvider] = None,
         stream_download_provider: Optional[StreamDownloadProvider] = None,
+        youtube_channel_feed_provider: Optional[YoutubeChannelFeedProvider] = None,
+        odysee_channel_feed_provider: Optional[OdyseeChannelFeedProvider] = None,
     ) -> None:
         self.playlist_repository = playlist_repository or BaseServicePlaylistRepository()
         self.queue_stream_repository = queue_stream_repository or BaseServiceQueueStreamRepository()
@@ -57,8 +63,10 @@ class CompositionRoot:
         self.external_stream_provider = external_stream_provider or YoutubeProvider()
         self.playlist_fetch_provider = playlist_fetch_provider or LegacyFetchServiceAdapter()
         self.stream_download_provider = stream_download_provider or YtDlpStreamDownloadProvider()
+        self.youtube_channel_feed_provider = youtube_channel_feed_provider or YoutubeProvider()
+        self.odysee_channel_feed_provider = odysee_channel_feed_provider or OdyseeRssFeedProvider()
 
-        self.add_stream_to_playlist = AddStreamToPlaylistUseCase(self.playlist_repository)
+        self.add_stream_to_playlist = AddStreamToPlaylistUseCase(self.playlist_repository, self.queue_stream_repository)
         self.add_stream_source_to_playlist = AddStreamSourceToPlaylistUseCase(self.playlist_repository)
         self.copy_queue_stream_to_playlists = CopyQueueStreamToPlaylistsUseCase(
             self.playlist_repository,
@@ -86,6 +94,14 @@ class CompositionRoot:
         self.fetch_playlist = FetchPlaylistUseCase(
             self.playlist_repository,
             self.playlist_fetch_provider,
+        )
+        self.fetch_playlist_from_sources = FetchPlaylistFromSourcesUseCase(
+            self.playlist_repository,
+            self.queue_stream_repository,
+            self.stream_source_repository,
+            self.youtube_channel_feed_provider,
+            self.odysee_channel_feed_provider,
+            self.stream_download_provider,
         )
         self.get_soft_deleted_entities = GetSoftDeletedEntitiesUseCase(
             self.playlist_repository,

@@ -1,6 +1,7 @@
 from copy import copy
 from typing import List
 
+from application.use_cases.playlist_duplicate_checker import PlaylistDuplicateChecker
 from model.Playlist import Playlist
 from ports.playlist_repository import PlaylistRepository
 from ports.queue_stream_repository import QueueStreamRepository
@@ -27,15 +28,8 @@ class CopyQueueStreamToPlaylistsUseCase:
                 continue
 
             if not playlist.allowDuplicates:
-                existing_streams = (
-                    self._queue_stream_repository.get_by_id(stream_id)
-                    for stream_id in playlist.streamIds
-                )
-                if any(
-                    stream is not None
-                    and (stream.uri == source_stream.uri or stream.name == source_stream.name)
-                    for stream in existing_streams
-                ):
+                checker = PlaylistDuplicateChecker(playlist, self._queue_stream_repository)
+                if checker.is_duplicate(source_stream):
                     continue
 
             copied_stream = copy(source_stream)

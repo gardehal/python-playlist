@@ -912,6 +912,37 @@ class YoutubeProviderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Batch size"):
             YoutubeProvider().fetch_channel("https://youtube.com/@channel/videos", 0)
 
+    def test_fetch_channel_refetches_videos_tab_when_handle_lists_tabs(self):
+        requests = []
+
+        class FakeYoutubeDL:
+            def __init__(self, options):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                return False
+
+            def extract_info(self, uri, download=False):
+                requests.append(uri)
+                if uri.endswith("/videos"):
+                    return {"channel_id": "channel-1", "entries": [{"id": "v1", "title": "Video"}]}
+                return {"channel_id": "channel-1", "entries": [
+                    {"id": "channel-1", "title": "Channel - Videos", "_type": "playlist"},
+                    {"id": "channel-1", "title": "Channel - Shorts", "_type": "playlist"},
+                ]}
+
+        with patch("infrastructure.providers.youtube_provider.yt_dlp.YoutubeDL", FakeYoutubeDL):
+            result = YoutubeProvider().fetch_channel("https://www.youtube.com/user/channel", 5)
+
+        self.assertEqual(requests, [
+            "https://www.youtube.com/user/channel",
+            "https://www.youtube.com/channel/channel-1/videos",
+        ])
+        self.assertEqual([entry["id"] for entry in result["entries"]], ["v1"])
+
     def test_fetch_channel_handles_empty_results_and_propagates_extraction_errors(self):
         class FakeYoutubeDL:
             result = None
@@ -1023,6 +1054,16 @@ class CompositionRootTests(unittest.TestCase):
         self.assertEqual(len(playlist.streamIds), 1)
         self.assertIsInstance(composition_root.stream_download_provider, YtDlpStreamDownloadProvider)
         self.assertIsInstance(composition_root.playlist_fetch_provider, LegacyFetchServiceAdapter)
+
+    def test_fetch_playlist_uses_new_sources_path_by_default(self):
+        composition_root = CompositionRoot(
+            playlist_repository=PlaylistRepositoryStub(),
+            queue_stream_repository=QueueStreamRepositoryStub(),
+            stream_source_repository=StreamSourceRepositoryStub(),
+            external_stream_provider=YoutubePlaylistProviderStub({"entries": []}),
+        )
+
+        self.assertIsInstance(composition_root.fetch_playlist._playlist_fetch_provider, FetchPlaylistFromSourcesAdapter)
 
 
 class MainRefactorTests(unittest.TestCase):
@@ -1868,6 +1909,17 @@ class FetchPlaylistFromSourcesUseCaseTests(unittest.TestCase):
         self.assertEqual(source.lastFetchedIds, ["v1", "v2", "v3"])
         self.assertIsNotNone(source.lastSuccessfulFetched)
 
+    def test_logs_warning_when_source_returns_no_videos(self):
+        source = self.add_source("source-1")
+        self.feed.results[source.uri] = {"channel_id": "UC1", "entries": []}
+        playlist = self.add_playlist([source.id])
+
+        with self.assertLogs(level="WARNING") as logs:
+            result = self.build().execute(playlist.id, batch_size=10, take_new_only=True)
+
+        self.assertEqual(result, [])
+        self.assertTrue(any("returned no videos" in line for line in logs.output))
+
     def test_skips_missing_disabled_and_failing_sources_without_cursor_change(self):
         disabled = self.add_source("disabled", enableFetch=False)
         failing = self.add_source("failing", uri="https://www.youtube.com/@failing", lastFetchedIds=["old"])
@@ -2278,17 +2330,43 @@ class WebMissingRecordRouteTests(unittest.TestCase):
 
         self.playlists = PlaylistRepositoryStub()
         self.queue_streams = QueueStreamRepositoryStub()
+        self.stream_sources = StreamSourceRepositoryStub()
         server_refactor.app.config.update(TESTING=True)
+        self.create_queue_stream = unittest.mock.MagicMock(name="createQueueStream")
+        self.update_queue_stream = unittest.mock.MagicMock(name="updateQueueStream")
+        self.prune = unittest.mock.MagicMock(name="prune", execute=unittest.mock.MagicMock(return_value=[]))
+        self.purge = unittest.mock.MagicMock(name="purge", execute=unittest.mock.MagicMock(return_value=True))
+        self.copy_to_playlists = unittest.mock.MagicMock(name="copy", execute=unittest.mock.MagicMock(return_value=[]))
         patcher = patch.multiple(
             server_refactor,
             getPlaylistUseCase=GetPlaylistUseCase(self.playlists),
             getAllPlaylistsUseCase=GetAllPlaylistsUseCase(self.playlists),
             getPlaylistDetailsUseCase=unittest.mock.MagicMock(execute=unittest.mock.MagicMock(return_value=None)),
             createPlaylistUseCase=CreatePlaylistUseCase(self.playlists),
+            updatePlaylistUseCase=UpdatePlaylistUseCase(self.playlists),
             deletePlaylistUseCase=DeletePlaylistUseCase(self.playlists),
             getQueueStreamDetailsUseCase=GetQueueStreamDetailsUseCase(self.queue_streams),
             getAllQueueStreamsUseCase=GetAllQueueStreamsUseCase(self.queue_streams),
             deleteQueueStreamUseCase=DeleteQueueStreamUseCase(self.queue_streams),
+            createQueueStreamUseCase=self.create_queue_stream,
+            updateQueueStreamUseCase=self.update_queue_stream,
+            toggleWatchedUseCase=ToggleQueueStreamWatchedUseCase(self.queue_streams),
+            addStreamToPlaylistUseCase=AddStreamToPlaylistUseCase(self.playlists, self.queue_streams),
+            getStreamSourceDetailsUseCase=GetStreamSourceDetailsUseCase(self.stream_sources),
+            getAllStreamSourcesUseCase=GetAllStreamSourcesUseCase(self.stream_sources),
+            createStreamSourceUseCase=CreateStreamSourceUseCase(self.stream_sources),
+            updateStreamSourceUseCase=UpdateStreamSourceUseCase(self.stream_sources),
+            deleteStreamSourceUseCase=DeleteStreamSourceUseCase(self.stream_sources),
+            addStreamSourceToPlaylistUseCase=AddStreamSourceToPlaylistUseCase(self.playlists),
+            pruneWatchedQueueStreamsUseCase=self.prune,
+            purgeSoftDeletedEntitiesUseCase=self.purge,
+            copyQueueStreamToPlaylistsUseCase=self.copy_to_playlists,
+            getSoftDeletedEntitiesUseCase=unittest.mock.MagicMock(
+                execute=unittest.mock.MagicMock(return_value=SimpleNamespace(playlists=[], queueStreams=[], streamSources=[]))
+            ),
+            getQueueStreamPlaybackUrlsUseCase=unittest.mock.MagicMock(),
+            downloadPlaylistUseCase=unittest.mock.MagicMock(),
+            fetchPlaylistUseCase=unittest.mock.MagicMock(),
         )
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -2356,6 +2434,170 @@ class WebMissingRecordRouteTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 404)
         self.assertIn("missing", response.json["error"])
+
+    def test_playlist_queue_streams_json_for_missing_playlist_returns_404(self):
+        with self.server.app.test_client() as client:
+            response = client.get("/playlists/missing/queue-streams")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("not found", response.json["error"])
+
+    def test_playlist_edit_post_with_blank_name_keeps_existing_name(self):
+        self.playlists.playlists["keep"] = Playlist(name="Keep", id="keep")
+
+        with self.server.app.test_client() as client:
+            response = client.post("/playlists/edit/keep", data={"name": "", "sortOrder": "1"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.playlists.get_by_id("keep").name, "Keep")
+
+    def test_stream_source_details_for_missing_record_falls_back_to_index(self):
+        with self.server.app.test_client() as client:
+            response = client.get("/streamSources/missing")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"was not found", response.data)
+
+    def test_stream_source_edit_for_missing_record_does_not_save(self):
+        with self.server.app.test_client() as client:
+            response = client.post("/streamSources/edit/missing", data={"name": "New", "uri": "https://x.test"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.stream_sources.saved, [])
+
+    def test_stream_source_delete_get_for_missing_record_does_not_confirm(self):
+        with self.server.app.test_client() as client:
+            response = client.get("/streamSources/delete/missing")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(b"Are you sure you want to delete", response.data)
+
+    def test_stream_source_delete_post_for_missing_record_does_not_delete(self):
+        with self.server.app.test_client() as client:
+            response = client.post("/streamSources/delete/missing")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.stream_sources.deleted, [])
+
+    def test_stream_source_delete_post_removes_record_and_redirects(self):
+        self.stream_sources.stream_sources["src"] = StreamSource(name="Src", uri="https://x.test", id="src")
+
+        with self.server.app.test_client() as client:
+            response = client.post("/streamSources/delete/src")
+
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["Location"], "/streamSources")
+        self.assertEqual(self.stream_sources.deleted, ["src"])
+
+    def test_stream_source_create_for_missing_playlist_does_not_save(self):
+        with self.server.app.test_client() as client:
+            response = client.post(
+                "/streamSources/create/missing",
+                data={"name": "Src", "uri": "https://x.test", "streamSourceTypeId": str(StreamSourceType.YOUTUBE.value)},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.stream_sources.saved, [])
+
+    def test_stream_source_create_with_blank_name_is_not_saved(self):
+        self.playlists.playlists["p1"] = Playlist(name="P", id="p1")
+
+        with self.server.app.test_client() as client:
+            response = client.post(
+                "/streamSources/create/p1",
+                data={"name": "", "uri": "https://x.test", "streamSourceTypeId": str(StreamSourceType.YOUTUBE.value)},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.stream_sources.saved, [])
+
+    def test_queue_stream_edit_for_missing_record_does_not_update(self):
+        with self.server.app.test_client() as client:
+            response = client.post("/queueStreams/edit/missing", data={"name": "New", "uri": "https://x.test"})
+
+        self.assertEqual(response.status_code, 200)
+        self.update_queue_stream.execute.assert_not_called()
+
+    def test_queue_stream_create_for_missing_playlist_does_not_create(self):
+        with self.server.app.test_client() as client:
+            response = client.post("/queueStreams/create/missing", data={"name": "Q", "uri": "https://x.test"})
+
+        self.assertEqual(response.status_code, 200)
+        self.create_queue_stream.execute.assert_not_called()
+
+    def test_toggle_watched_for_missing_record_returns_json_error(self):
+        with self.server.app.test_client() as client:
+            response = client.post("/playlist/p1/toggle_watched/missing")
+
+        self.assertEqual(response.status_code, 500)
+        self.assertFalse(response.json["success"])
+
+    def test_play_for_missing_playlist_falls_back_to_index(self):
+        with self.server.app.test_client() as client:
+            response = client.get("/play/missing")
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_prune_for_missing_playlist_redirects_to_details(self):
+        with self.server.app.test_client() as client:
+            response = client.get("/prune/missing")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.headers["Location"].endswith("/playlists/missing"))
+
+    def test_download_for_missing_playlist_redirects_to_index(self):
+        with self.server.app.test_client() as client:
+            response = client.get("/download/missing")
+
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["Location"], "/playlists")
+
+    def test_fetch_and_download_task_status_for_unknown_task_returns_404(self):
+        with self.server.app.test_client() as client:
+            fetch_response = client.get("/fetch/tasks/unknown")
+            download_response = client.get("/download/tasks/unknown")
+
+        self.assertEqual(fetch_response.status_code, 404)
+        self.assertEqual(download_response.status_code, 404)
+
+    def test_add_to_playlist_without_ids_returns_400(self):
+        with self.server.app.test_client() as client:
+            response = client.post("/addToPlaylist", json={"queueStreamId": "q1"})
+
+        self.assertEqual(response.status_code, 400)
+        self.copy_to_playlists.execute.assert_not_called()
+
+    def test_add_to_playlist_maps_value_error_to_404(self):
+        self.copy_to_playlists.execute.side_effect = ValueError("QueueStream q1 was not found.")
+
+        with self.server.app.test_client() as client:
+            response = client.post("/addToPlaylist", json={"queueStreamId": "q1", "playlistIds": ["p1"]})
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json["error"], "QueueStream q1 was not found.")
+
+    def test_purge_get_renders_confirmation(self):
+        with self.server.app.test_client() as client:
+            response = client.get("/purge")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Are you sure you want to purge everything", response.data)
+        self.purge.execute.assert_not_called()
+
+    def test_purge_failure_flashes_error_and_redirects_to_index(self):
+        self.purge.execute.return_value = False
+
+        with self.server.app.test_client() as client:
+            response = client.post("/purge")
+
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["Location"], "/index")
+
+    def test_soft_deleted_index_renders_when_nothing_is_deleted(self):
+        with self.server.app.test_client() as client:
+            response = client.get("/softDeleted")
+
+        self.assertEqual(response.status_code, 200)
 
 
 if __name__ == "__main__":

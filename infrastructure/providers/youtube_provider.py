@@ -94,6 +94,12 @@ class YoutubeProvider(ExternalStreamProvider, YoutubeChannelFeedProvider):
 
         with yt_dlp.YoutubeDL(ydl_options) as ydl:
             info = ydl.extract_info(uri, download=False)
+            # /user and @handle URLs list tabs (Videos, Live, Shorts) as playlists, not videos.
+            top_level = [item for item in info.get("entries") or [] if item] if info else []
+            if info and info.get("channel_id") and top_level and all(
+                item.get("_type") == "playlist" for item in top_level
+            ):
+                info = ydl.extract_info(f"https://www.youtube.com/channel/{info['channel_id']}/videos", download=False)
             if not info:
                 raise ValueError("Could not retrieve YouTube channel metadata.")
 

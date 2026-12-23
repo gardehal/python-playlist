@@ -89,6 +89,9 @@ class FetchPlaylistFromSourcesUseCase:
     def _fetch_youtube(self, source: StreamSource, batch_size: int, take_new_only: bool) -> List[QueueStream]:
         result = self._youtube_channel_feed_provider.fetch_channel(source.uri, batch_size)
 
+        if not result.get("entries"):
+            logger.warning("%s returned no videos.", source.name)
+
         channel_id = result.get("channel_id")
         if not source.remoteId and channel_id:
             source.remoteId = channel_id

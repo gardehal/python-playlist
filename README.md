@@ -25,7 +25,8 @@ Program for queueing and playing videos from list or from sources like channels 
 
 ## Help
 
-- All commands can be seen by entering the command "help".
+- All commands can be seen by entering the command "-help".
+- Web UI: run `python server.py`, then open `http://localhost:8888`. The server listens on all interfaces (`0.0.0.0:8888`), so other devices on your network can reach it at `http://<your-ip>:8888`.
 - Sources currently supported for fetch: YouTube and Odysee (channels).
 - All data is stored locally in human readable JSON files in the path specified in the .env setting LOCAL_STORAGE_PATH. This defaults to "C:/python/playlists". To edit data, it's easier to change these text files directly, as long as you adhere to the JSON format.
 - 2022-04-30: An update in the StreamSource model requires a refactoring of the data.
@@ -135,12 +136,16 @@ Program for queueing and playing videos from list or from sources like channels 
 **CLI**
 - with argumentor, can still use i0 (castFunc)? if not, rewrite docs and remove functions that expect/use this
 
+**Testing**
+- end-to-end web workflow tests against temp JSON storage (route → use case → real repositories → reload). Needs a plan; see [test gaps](docs/temp/) notes for what is not covered yet
+
 **Web UI**
 - simple graphics interface, preferably in browser
   - maybe create/edit form stuff can be put in helper methods in the form class itself, removing clutter from server.py
   - implement all button functionality
   - editing playlist, get option to remove steams and sources, reorder, same with other list elements in streamsource
   - more links around, can be useful to open streamsource or queuestream details from play for example, for editing or changing url if some problem?
+  - uniform layouts (confirms, modals, any popups etc)
   - new fields:
     - pfp for stream source
 

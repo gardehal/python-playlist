@@ -31,30 +31,29 @@ Business logic, Flask routes, CLI controllers, and data access began in a tightl
 - [x] Implement YouTube playlist extraction behind `ExternalStreamProvider` and persist fetched entries in `CreatePlaylistFromYoutubeUseCase`.
 - [x] Add provider-backed playlist import tests for empty entries and provider errors.
 - [x] Verify and document how repository `save()` assigns IDs; playlist import reads each saved `QueueStream.id` to link it to the playlist.
-- [x] Replace abstract repository construction and fix use-case constructor arities in `server_refactor.py`'s module-level wiring.
-- [x] Migrate `server_refactor.py` routes to application use cases and Ports; no direct repository or legacy-service references remain in the routes.
+- [x] Replace abstract repository construction and fix use-case constructor arities in `server.py`'s module-level wiring (then `server_refactor.py`).
+- [x] Migrate `server.py` routes (then `server_refactor.py`) to application use cases and Ports; no direct repository or legacy-service references remain in the routes.
 - [x] Resolve the `CreateStreamSourceUseCase` validation contract using the form's name/URI length limits, optional URI behavior, and supported source type IDs.
 - [x] Stage a YouTube channel-feed port and yt-dlp extractor without changing active fetch wiring.
 - [x] Characterize legacy fetch ordering, `takeNewOnly`, disabled/missing sources, per-source failures, source cursor updates, duplicate name/URI filtering, and the `alwaysDownload` path with isolated fakes.
 - [x] Implement playlist-level fetch orchestration and persistence behind the existing fetch contract; cover the characterized ordering, duplicate policy, source state, failures and supported source types before a hard cutover. Added `FetchPlaylistFromSourcesUseCase` as `composition_root.fetch_playlist_from_sources` for YouTube web sources only; Odysee is now ported (see Validation); Rumble and directory sources were never working in legacy and are out of scope for now; the legacy default remains.
-- [ ] Replace the transitional fetch service adapter only after parity validation and an explicit cutover decision. Cutover prep: `infrastructure/providers/fetch_playlist_from_sources_adapter.py` (`FetchPlaylistFromSourcesAdapter`) exposes the new use case through `PlaylistFetchProvider`. To cut over, change the `fetch_playlist` wiring in `composition_root.py` to `FetchPlaylistUseCase(self.playlist_repository, FetchPlaylistFromSourcesAdapter(self.fetch_playlist_from_sources))`, then update `CompositionRootTests` in `tests/test_use_case_ports.py`. Rollback is reverting that one line. Not flipped yet: waiting for explicit "when".
+- [x] Replace the transitional fetch service adapter only after parity validation and an explicit cutover decision. Flipped on 2026-12-23 at the user's explicit "when": `composition_root.py` now wires `fetch_playlist` to `FetchPlaylistFromSourcesAdapter`, and `CompositionRootTests` asserts it. Rollback is reverting the `fetch_playlist` wiring in `composition_root.py` to `self.playlist_fetch_provider`, which stays injected.
 - [x] Replace the transitional download service adapter with `YtDlpStreamDownloadProvider` and preserve playlist output directories plus audio/video format selection.
-- [ ] Complete CLI command parity in `Main.py`: search, restore, playlist purge/reset/export, playback, stream/source deletion, and legacy data-refactor commands; verify any intentionally unsupported command is explicitly agreed.
-- [ ] Restore and test remaining CLI options: fetch date ranges, custom download options, prune soft-delete/permanent flags, and background-content sources. Playlist/source ID-index resolution and prune/purge confirmations already exist; verify confirmation parity for delete commands.
-- [ ] Check CLI behavior against the retained old entrypoint for remaining command arguments, output, error handling, and exit status; add parser-to-use-case tests using isolated repositories.
+- [ ] Deferred (2026-12-23, user): CLI command parity in `Main.py` (search, restore, playlist purge/reset/export, playback, stream/source deletion, data-refactor). The CLI is secondary and is sunsetting; only play and list-items are kept. Other commands stay unsupported.
+- [ ] Deferred (2026-12-23, user): remaining CLI options (fetch date ranges, custom download options, prune flags, background-content sources), delete-confirmation parity, and parser-level tests against the old entrypoint. Follows the CLI decision above.
 - [x] Verify active QueueStream create/edit and playlist linking route through use cases; route regression tests cover these paths.
 - [x] Verify StreamSource type choices and numeric-string type normalization in the active create path.
 - [x] Restore StreamSource `backgroundContent` and `alwaysDownload` persistence through active create/edit use cases and routes.
 - [x] Normalize and validate StreamSource type IDs on edit before mutating the entity.
 - [x] Manually smoke-test the swapped web app: user reports common Playlist, QueueStream, and StreamSource create/edit/delete actions, playlist import/download, and repeated pulls/fetches work.
-- [ ] Complete end-to-end CLI/web workflow tests against temporary JSON storage, including persistence after reload and cross-entrypoint visibility. Current tests cover repository CRUD and YouTube import, but not the full workflow matrix.
-- [ ] Complete isolated fetch/source and download edge-case coverage. Code-level parity against legacy `FetchService` is covered for YouTube and Odysee ordering, cursor trim, `takeNewOnly`, failures, unsupported types, duplicates within and across sources, and `alwaysDownload` failures. Still unverified: live YouTube/Odysee feeds with real items and the approved live-data scenarios.
-- [ ] Finish the active Flask route matrix for missing records, validation, async failures, and templates. Web missing-record, blank-name validation, and delete-confirmation cases are covered (`WebMissingRecordRouteTests`); fetch/toggle/queue-stream JSON were already covered. Still open: `/streamSources/<id>` with a missing record returns 200 and renders the details template with no not-found handling (checked, not a 500). Decide whether to add a not-found redirect like the playlist and queue-stream routes before cutover.
-- [ ] Finish entrypoint/deployment review and rollback readiness. No dedicated launch scripts were found. README launch examples now use `Main.py`, matching the file name. Still open: confirm launch and rollback on a case-sensitive environment, and confirm the web entrypoint command (`server.py`), which the README does not document.
+- [ ] Deferred (2026-12-23, user): end-to-end CLI/web workflow tests against temporary JSON storage. Moved to its own plan (README Needs Plans > Testing).
+- [ ] Deferred (2026-12-23, user): fetch/source and download edge cases not yet exercised by hand (duplicates, Rumble/directory skip, broken source). Code-level parity is covered by tests. Live YouTube (`/user/` and `/channel/` URLs) and Odysee fetches were confirmed manually on 2026-12-23.
+- [x] Finish the active Flask route matrix for missing records, validation, async failures, and templates. `WebMissingRecordRouteTests` covers missing records across playlists, queue streams, stream sources, toggle, play, prune, download, task status, addToPlaylist, purge and soft-deleted pages. `/streamSources/<id>` with a missing record now flashes "was not found" and returns the index (200), matching `playlistsDetails`.
+- [ ] Deferred (2026-12-23, user): case-sensitive launch check and rollback rehearsal. The rollback path is documented in `composition_root.py` and in the Results below.
 - [x] Switch the refactored entrypoints into `server.py` and `Main.py`; the user retained the old versions.
 - [x] Run the available test suite and compile the active server plus changed tests; the latest recorded run passed 112 tests.
-- [ ] Complete post-swap verification with CLI workflows against temporary storage and confirm launch/rollback readiness.
-- [x] Implement `CompositionRoot` and use it to wire repositories, `YoutubeProvider`, and use cases in `server_refactor.py`.
+- [ ] Deferred (2026-12-23, user): post-swap CLI verification against temporary storage and launch/rollback readiness. Follows the CLI and rollback items above.
+- [x] Implement `CompositionRoot` and use it to wire repositories, `YoutubeProvider`, and use cases in `server.py` (then `server_refactor.py`).
 
 ## Legacy Todos
 
@@ -78,7 +77,7 @@ Original file checklist retained as an historical snapshot; current status is tr
 - `GetAllStreamSourcesUseCase` previously imported its repository type through the Infrastructure adapter module; it now imports the Port directly.
 - Repository adapter integration tests verified that `BaseService.add()` assigns IDs, repeat `save()` updates existing records, and `delete()` soft-deletes them. The Ports document the ID assignment contract.
 - `ports/playlist_repository.py` previously imported `model.playlist`; the actual module is `model.Playlist`. This prevented importing use cases on the current environment and is now corrected.
-- `server_refactor.py` previously wired abstract Port types as repositories and passed mismatched constructor arguments; module-level repository/use-case construction is now corrected.
+- `server.py` (then `server_refactor.py`) previously wired abstract Port types as repositories and passed mismatched constructor arguments; module-level repository/use-case construction is now corrected.
 - The refactored routes are now active in `server.py` and use CompositionRoot use cases; fetch temporarily uses a lazy Infrastructure adapter around the existing service.
 - The staged `YoutubeChannelFeedProvider` port and `YoutubeProvider.fetch_channel()` only extract YouTube channel entries; they do not persist or link streams and are not used by the active fetch path. The default `CompositionRoot` remains on `LegacyFetchServiceAdapter`.
 - Duplicate checks are now shared: `PlaylistDuplicateChecker` matches on content ID (`remoteId`) when present and on URI otherwise, when duplicates are disallowed, and is used by fetch, copy and manual add. Name matching was removed as too fragile. Fetch registers each accepted stream, so duplicates inside one batch are dropped, and only accepted streams are downloaded for `alwaysDownload`. Still to verify: source cursor/timestamps, multi-source behavior, Odysee and other existing source paths, and `alwaysDownload` before cutover.
@@ -93,6 +92,8 @@ Original file checklist retained as an historical snapshot; current status is tr
 - `CreatePlaylistFromYoutubeUseCase` relies on `QueueStreamRepository.save()` assigning an ID to the entity; this behavior is now verified against the real JSON adapter.
 - Empty provider results create an empty playlist; provider errors propagate before any playlist or stream persistence.
 
+- Cutover closed on 2026-12-23 at the user's direction. Deferred, not blocking: CLI parity and the CLI decision (play and list-items only), end-to-end tests (own plan), edge-case manual checks, case-sensitive launch, rollback rehearsal, deletion of the old entrypoints, and the commit (done separately).
+- Legacy `FetchService` still has the `/user/` URL skip and the members-only inversion. Both are reachable only through the rollback path; the members-only bug is tracked in the README with no plan.
 ## Validation
 
 - Previously verified: `StreamSource` and `QueueStream` lifecycle use cases work.
@@ -110,6 +111,8 @@ Original file checklist retained as an historical snapshot; current status is tr
 - Step 2 now persists StreamSource `backgroundContent` and `alwaysDownload` on create/edit and normalizes type IDs on both paths. Tests cover route propagation, invalid-ID atomicity and real JSON save/reload. The full suite passed 112 tests; fetch wiring is unchanged.
 - Odysee port: `FetchPlaylistFromSourcesUseCase` now handles Odysee web sources through `OdyseeChannelFeedProvider` (`OdyseeRssFeedProvider` reads `https://odysee.com/$/rss/@channel`). It mirrors legacy `fetchOdysee`: known-ID stop, then `index > batch_size` stop, so up to `batch_size + 1` items are kept (off-by-one carried over, undecided). Failed or empty feeds leave `lastSuccessfulFetched` unchanged. Tests cover ordering, known-ID stop, batch bound, failure/empty feeds and skipped entries; the full suite passed 122 tests. Live Odysee feed not yet checked. Rumble and directory sources remain unported by decision.
 - Members-only fix (new path): members-only entries are now skipped when `premiumSubscriber` is **False**. Legacy `FetchService.py:217` still skips them when the flag is True, so the cutover changes this behavior. Tests cover both cases; the full suite passed 123 tests.
+- Flask route matrix: `WebMissingRecordRouteTests` grew from 8 to 29 cases. The full suite passed 164 tests. `streamSourcesDetails` now handles a missing record (flash, then index), which also covers the `streamSourcesDelete` fallback. Purge failure redirects to `/index` because `url_for("index")` resolves there; the test asserts that.
+- Cutover close-out (2026-12-23): the full suite passed 166 tests (`python -m unittest discover -s tests -p "test*.py" -q`, `OK`). Manual checks by the user: YouTube fetch, including members-only content, from a `/user/` URL after the fix that re-fetches the `/videos` tab, plus `/channel/` URLs; Odysee fetch; watched and prune; refetch does not re-add pruned videos. Not checked: duplicates, Rumble/directory skip, broken source (deferred above).
 
 ## Results
 
@@ -126,12 +129,12 @@ Original file checklist retained as an historical snapshot; current status is tr
 - Added temporary-storage integration tests for repository ID assignment, create/read/update/list, and soft delete behavior.
 - Implemented YouTube flat-playlist extraction in `YoutubeProvider.fetch_playlist` and verified `CreatePlaylistFromYoutubeUseCase` links IDs that reload through the real JSON adapters.
 - Tested empty YouTube playlist results and provider failures; failures do not persist partial playlist data.
-- Added `composition_root.py` to centralize repository, provider, and use-case construction; `server_refactor.py` now consumes it.
-- Corrected `server_refactor.py` to construct concrete repository adapters and match use-case constructor signatures.
+- Added `composition_root.py` to centralize repository, provider, and use-case construction; `server.py` now consumes it.
+- Corrected `server.py` (then `server_refactor.py`) to construct concrete repository adapters and match use-case constructor signatures.
 - Wired QueueStream web edit to `UpdateQueueStreamUseCase` for source metadata, watched/background flags, playtime, and remote ID; added a route regression test alongside create coverage.
-- Imported `StreamSourceType` explicitly in `server_refactor.py` and added a Flask test for loading the StreamSource create form; both StreamSource handlers depend on those enum choices.
-- Migrated the home route to the injected playlist repository and initialized `Settings` in `server_refactor.py`.
-- Added playlist lookup and StreamSource-to-playlist link use cases; removed direct repository access from `server_refactor.py` routes.
+- Imported `StreamSourceType` explicitly in `server.py` (then `server_refactor.py`) and added a Flask test for loading the StreamSource create form; both StreamSource handlers depend on those enum choices.
+- Migrated the home route to the injected playlist repository and initialized `Settings` in `server.py` (then `server_refactor.py`).
+- Added playlist lookup and StreamSource-to-playlist link use cases; removed direct repository access from `server.py` (then `server_refactor.py`) routes.
 - Added `CopyQueueStreamToPlaylistsUseCase` to preserve the legacy per-playlist QueueStream clone behavior and URI/name duplicate filtering; wired the copy endpoint through CompositionRoot.
 - Extended repository Ports with deleted-record listing and permanent removal; migrated prune, purge, and soft-deleted listing to application use cases.
 - Added a pure playback URL use case and migrated `/play` away from `PlaybackService`.
@@ -143,3 +146,4 @@ Original file checklist retained as an historical snapshot; current status is tr
 - Changed prune to return to playlist details and made playback tolerate stale `watchedId`/`unwatchId` values for soft-deleted streams; added route regressions for prune and playback.
 - Added `tests/test_use_case_ports.py` with Port-stub tests across QueueStream, StreamSource, Playlist, and YouTube playlist import use cases.
 - Added `PlaylistDuplicateChecker` and used it in fetch, copy and manual add. Within-batch duplicates are dropped before save and download, and manual add rejects a duplicate when duplicates are disallowed. Matching is by content ID, or by URI when there is no content ID; name matching was removed. Premium decision: members-only streams are skipped only when `premiumSubscriber` is False, in both the new path and legacy `FetchService.py`. The Odysee `batch_size + 1` behavior is kept. The suite passed 127 tests.
+- Cutover close-out (step 7, 2026-12-23): the plan's open Todos are marked Deferred with reasons. The YouTube `/user/` fix adds a re-fetch of the `/videos` tab when a URL lists only tabs, plus a warning when a source returns no videos. The suite passed 166 tests. Trace: cutover to the new fetch path with the legacy adapter as rollback; the CLI is secondary and deferred; the remaining items are testing, launch and rollback checks, and the commit.

@@ -3,6 +3,11 @@
 This file is reserved for conventions, gotchas, and non-obvious facts.
 It should not be used as a log of every session or minor change. Entries should be short and prefixed with the date added/edited.
 
+## Product
+
+- [2026-12-23] Purpose: an accountless single stop for following creators across multiple platforms. Users do not log in or create accounts, so fixes that need credentials or cookies are out of scope.
+- [2026-12-23] The CLI is secondary and not wanted long term (sunsetting). If it is kept, limit it to basic commands such as play and list items. Prioritize the web app.
+
 ## Naming Conventions
 
 ### Domain Entities

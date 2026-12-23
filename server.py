@@ -393,6 +393,9 @@ def streamSourcesIndex():
 @app.route("/streamSources/<id>")
 def streamSourcesDetails(id: str):
     streamSource = getStreamSourceDetailsUseCase.execute(id)
+    if not streamSource:
+        flash(f"StreamSource {id} was not found.", "error")
+        return streamSourcesIndex()
     return render_template("streamSources/details.html", streamSource=streamSource)
 
 @app.route("/streamSources/create/<playlistId>", methods=["GET", "POST"])

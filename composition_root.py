@@ -28,6 +28,7 @@ from application.use_cases.toggle_queue_stream_watched_use_case import ToggleQue
 from application.use_cases.update_playlist_use_case import UpdatePlaylistUseCase
 from application.use_cases.update_queue_stream_use_case import UpdateQueueStreamUseCase
 from application.use_cases.update_stream_source_use_case import UpdateStreamSourceUseCase
+from infrastructure.providers.fetch_playlist_from_sources_adapter import FetchPlaylistFromSourcesAdapter
 from infrastructure.providers.odysee_rss_feed_provider import OdyseeRssFeedProvider
 from infrastructure.providers.legacy_fetch_service_adapter import LegacyFetchServiceAdapter
 from infrastructure.providers.youtube_provider import YoutubeProvider
@@ -91,10 +92,6 @@ class CompositionRoot:
             self.queue_stream_repository,
             self.stream_download_provider,
         )
-        self.fetch_playlist = FetchPlaylistUseCase(
-            self.playlist_repository,
-            self.playlist_fetch_provider,
-        )
         self.fetch_playlist_from_sources = FetchPlaylistFromSourcesUseCase(
             self.playlist_repository,
             self.queue_stream_repository,
@@ -102,6 +99,10 @@ class CompositionRoot:
             self.youtube_channel_feed_provider,
             self.odysee_channel_feed_provider,
             self.stream_download_provider,
+        )
+        self.fetch_playlist = FetchPlaylistUseCase(
+            self.playlist_repository,
+            FetchPlaylistFromSourcesAdapter(self.fetch_playlist_from_sources),
         )
         self.get_soft_deleted_entities = GetSoftDeletedEntitiesUseCase(
             self.playlist_repository,

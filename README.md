@@ -14,7 +14,7 @@ Program for queueing and playing videos from list or from sources like channels 
 1. Navigate to the base directory of this project and download PIP packages needed to run:
     - $ `pip install -r requirements.txt`
 1. Confirm install by entering the help command:
-    - $ `python main.py -help` (it is advised you get an alias for "absolute-installation-path/main.py")
+    - $ `python Main.py -help` (it is advised you get an alias for "absolute-installation-path/Main.py")
     - Verify that the program prints an overview of commands, arguments, flags, and a description of what they do.
     - This will also create the .env file for settings.
 1. Optional: Update the file .env with setting and secrets:
@@ -26,17 +26,17 @@ Program for queueing and playing videos from list or from sources like channels 
 ## Help
 
 - All commands can be seen by entering the command "help".
-- Sources currently supported for fetch: YouTube (channels).
+- Sources currently supported for fetch: YouTube and Odysee (channels).
 - All data is stored locally in human readable JSON files in the path specified in the .env setting LOCAL_STORAGE_PATH. This defaults to "C:/python/playlists". To edit data, it's easier to change these text files directly, as long as you adhere to the JSON format.
 - 2022-04-30: An update in the StreamSource model requires a refactoring of the data.
-    - Refactor available under the command `refactor`, eg. $ `python main.py -refactor`
+    - Refactor available under the command `refactor`, eg. $ `python Main.py -refactor`
     - Example of a changed entity: `... "lastFetchedId": "abc123def", ...` -> `... "lastFetchedIds": ["abc123def"], ...`
 
 ## CLI Examples
 
 #### Add a playlist, stream to the playlist, and play it
 
-1. Add a playlist, named "YouTube favourites" which will not play streams already watched and not allow duplicates (of URLs):
+1. Add a playlist, named "YouTube favourites" which will not play streams already watched and not allow duplicates (streams are matched by content ID, or by URL when there is no content ID):
     - $ `python main -ap "YouTube favourites" False False`
 1. See an overview of playlists:
     - $ `python main -lp`
@@ -112,36 +112,34 @@ Program for queueing and playing videos from list or from sources like channels 
 
 ### Has Plans
 
-- download playlist as audio: 2026-11-07-0910-playlist-audio-downloads.md
-- fix annoying/not working flask things: toasts, page/dynamic reload of content - 2026-11-07-0755-dynamic-playlist-fetch-updates.md
-- refactoring
-  - 2026-08-22-transition-to-hexagonal-architecture.md
-  - update architecture
-  - replace flask with fastapi?
+- [Download playlist as audio](docs/plans/2026-11-07-0910-playlist-audio-downloads.md)
+- [Dynamic playlist fetch updates, toasts and page reload](docs/plans/2026-11-07-0755-dynamic-playlist-fetch-updates.md)
+- [Readable stream source IDs](docs/plans/2026-12-22-1152-readable-stream-source-ids.md): `<source>_<channel>_<short-hex>` instead of GUIDs
+- [Real logging](docs/plans/2026-12-22-1148-logging.md) to replace `printS` and `printD`
+- [Background playback, stream length and upload time](docs/plans/2026-12-22-1248-playback-length-upload-time.md)
+- [Hexagonal architecture refactor](docs/plans/2026-08-22-transition-to-hexagonal-architecture.md):
   - clean up web (some templates fine, JS is a mess)
-  - clean up cli
-  - clean up busines
-  - replace printS, printD with real logging
-  - pytube/yt-dlp as plug and play clients instead of directly implemented in services
+  - clean up CLI
+  - clean up business logic
 
 ### Needs Plans
 
-- twitter/facebook/instagram and other sources for videos
-- with argumentor, can still use i0 (castFunc)? if not, rewrite docs and remove functions that expect/use this
-- add length of stream in seconds to qs, add in all fetches, use for display? - in seconds or timestamp like hh:MM:ss ?
-- implement background content properly. currently does nothing. problems:  should not wait for input, just play when previous stream finished (assume no ads/breaks/pauses, need playtime in model..)
-- reset doesn't work, not resetting sources
+**Sources and fetch**
+- more fetch sources (Twitter/X, Instagram, Rumble, local directory, Facebook): see [research](docs/plans/2026-12-22-1437-fetch-sources-research.md). Rumble 403 is deferred; no login or cookies, as the app is accountless
 - restore/add source, have to check on deleted
-- using guids as ids works but if manually sorting through files its hard to find the correct source without gui. change it to source + channel name, e.g. "youtube_SmarterEveryDay" or a combo like source_channelname_guid
+- reset doesn't work, not resetting sources
+
+**CLI**
+- with argumentor, can still use i0 (castFunc)? if not, rewrite docs and remove functions that expect/use this
+
+**Web UI**
 - simple graphics interface, preferably in browser
-  - show video publish date (if any, maybe new field, should also sort by this in fetch), maybe added?
   - maybe create/edit form stuff can be put in helper methods in the form class itself, removing clutter from server.py
-  - on fetch, option to remove/delete qs from result of fetch page, also fix play from here index, also implement link from flash-like message
-  - when returning from a create page, the content is updated but the url in browser is sill create, refreshing the page causes the form to be posted again and create a duplicate. must fix
   - implement all button functionality
   - editing playlist, get option to remove steams and sources, reorder, same with other list elements in streamsource
   - more links around, can be useful to open streamsource or queuestream details from play for example, for editing or changing url if some problem?
   - new fields:
     - pfp for stream source
-- auditing, metadata:
-  - implement where most create/deletes are done, fetches, startups
+
+**Auditing and metadata**
+- implement where most create/deletes are done, fetches, startups

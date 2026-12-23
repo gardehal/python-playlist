@@ -124,10 +124,13 @@ Program for queueing and playing videos from list or from sources like channels 
 
 ### Needs Plans
 
-**Sources and fetch**
-- more fetch sources (Twitter/X, Instagram, Rumble, local directory, Facebook): see [research](docs/plans/2026-12-22-1437-fetch-sources-research.md). Rumble 403 is deferred; no login or cookies, as the app is accountless
+**Bugs**
+- members only / premium content: `premiumSubscriber: False` sources still receive members-only videos. The legacy check in `services/FetchService.py` is inverted, and it's unverified whether yt-dlp flat listings set `is_members_only`
 - restore/add source, have to check on deleted
 - reset doesn't work, not resetting sources
+
+**Sources and fetch**
+- more fetch sources (Twitter/X, Instagram, Rumble, local directory, Facebook): see [research](docs/plans/2026-12-22-1437-fetch-sources-research.md). Rumble 403 is deferred; no login or cookies, as the app is accountless
 
 **CLI**
 - with argumentor, can still use i0 (castFunc)? if not, rewrite docs and remove functions that expect/use this

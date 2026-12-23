@@ -13,6 +13,11 @@ It should not be used as a log of every session or minor change. Entries should 
 ### Routing
 - [2026-12-06] Fetch starts request a fresh Flask-WTF CSRF token because the token rendered with a long-lived playlist page can expire; CSRF failures may return HTML rather than JSON.
 
+### Framework
+- [2026-12-22] Decision: stay on Flask; do not migrate to FastAPI. The app is a local single-user UI with no API consumers, so FastAPI's async and OpenAPI gains do not apply. Long work already runs on threads (`server.py` fetch and download starts).
+- [2026-12-22] A migration would overlap the hexagonal cutover and rewrite every route and the web tests that prove parity. Flask features have no drop-in replacement: about 40 `flash()` calls feeding toasts, Flask-WTF forms, `CSRFProtect`, and Bootstrap-Flask.
+- [2026-12-22] Size of the web layer if revisited: 33 `@app.route` routes, about 17 templates using `url_for` and `get_flashed_messages`, and about 78 test matches on the Flask test client. Effort was estimated by reading, not by a spike. If typing is needed, add Pydantic models at the use-case boundary instead.
+
 ### Source Metadata
 - [2026-11-07] Odysee RSS exposes per-video thumbnails via `itunes:image[href]`; store the URL at fetch time.
 - [2026-11-07] CLI `-add` omits `isWeb` and `remoteId`; infer both from YouTube URIs so manual
@@ -20,7 +25,9 @@ It should not be used as a log of every session or minor change. Entries should 
 - [2026-11-14] When a web QueueStream name is blank, `CreateQueueStreamUseCase` obtains it via
 	`ExternalStreamProvider.fetch_metadata`; missing/failed titles must not be persisted as empty names.
 - [2026-11-14] YouTube playlist imports retain the playlist thumbnail on `Playlist.thumbnailUrl`; audio downloads save it and the first video thumbnail beside MP3s.
-- [2026-12-06] Legacy playlist fetching filters existing stream names and URIs when duplicates are disallowed; `AddStreamToPlaylistUseCase` only rejects duplicate IDs. Preserve or explicitly resolve this before fetch cutover.
+- [2026-12-22] Fetch, copy, and manual add share `PlaylistDuplicateChecker`: when duplicates are disallowed, a stream is a duplicate if its `remoteId` matches, or if it has no `remoteId` and its URI matches. Name matching is not used because names are fragile.
+- [2026-12-22] Legacy `FetchService` skipped members-only YouTube streams when `premiumSubscriber` was True (inverted). The fixed rule skips them only when `premiumSubscriber` is False; keep this in both paths.
+- [2026-12-22] `alwaysDownload` in the new fetch path downloads only accepted streams. Legacy indexes `fetchedStreams[0]`, which fails on a non-empty list, so it is not a parity target.
 - [2026-12-07] Forced YouTube client overrides in `YtDlpStreamDownloadProvider` reproduced unavailable-format errors for single-video audio downloads. Removing named clients and using `bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best` resolved format 140 for De3DpI7YNUs, rGEcqt4SDm4, and SQIwCSveo40 in metadata-only checks.
 - [2026-12-12] Browser-cookie support was tried for YouTube 403 recovery and reverted. It is not required for accountless operation, and no cookie setting or cookiefile option should remain active in the provider.
 - [2026-12-12] Download routes create JSON task state and redirect to the playlist details with a task ID. The shared layout polls these tasks and shows persistent downloaded/skipped/failed result toasts.
@@ -35,6 +42,9 @@ It should not be used as a log of every session or minor change. Entries should 
 - [2026-11-14] Prune removes watched stream IDs from the playlist and soft-deletes those streams.
 	A stale playback URL may still carry `watchedId` for a deleted stream; return prune to playlist
 	details and handle missing toggle targets without a 500.
+
+## Testing
+- [2026-12-22] Run the suite with `python -m unittest discover -s tests -p "test*.py"`. `python -m unittest tests.test_use_case_ports` fails with ModuleNotFoundError. In PowerShell the exit code is 1 from a grdUtil `utcnow` DeprecationWarning on stderr; the `OK` line is the real result.
 
 ## Frontend
 ### Colors & Design System

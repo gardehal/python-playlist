@@ -214,7 +214,7 @@ class FetchService():
             thumbnailUrl = item.get("thumbnail") or f"https://i.ytimg.com/vi/{remoteId}/hqdefault.jpg"
             
             sanitizedTitle = sanitize(title)
-            if(streamSource.premiumSubscriber and item.get("is_members_only") is True):
+            if(not streamSource.premiumSubscriber and item.get("is_members_only") is True):
                 printS(f"{sanitizedTitle} is members only, {streamSource.name} premiumSubscriber is false, skipped fetch.", color = BashColor.WARNING)
                 continue
                 

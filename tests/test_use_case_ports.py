@@ -819,18 +819,31 @@ class PlaylistLifecycleUseCaseTests(unittest.TestCase):
         with self.assertRaisesRegex(DuplicateStreamError, "already in playlist"):
             use_case.execute("playlist-1", "qs-1")
 
-    def test_add_stream_matching_uri_or_name_is_rejected_when_duplicates_disallowed(self):
-        existing = QueueStream(name="Same title", uri="https://example.test/a", id="qs-existing")
-        candidate = QueueStream(name="Same title", uri="https://example.test/b", id="qs-candidate")
+    def test_add_stream_with_same_content_id_is_rejected_when_duplicates_disallowed(self):
+        existing = QueueStream(name="Video", uri="https://example.test/a", remoteId="abc", id="qs-existing")
+        candidate = QueueStream(name="Other title", uri="https://example.test/b", remoteId="abc", id="qs-candidate")
         self.queue_stream_repository.queue_streams[existing.id] = existing
         self.queue_stream_repository.queue_streams[candidate.id] = candidate
         playlist = Playlist(name="Favorites", streamIds=["qs-existing"], id="playlist-1", allowDuplicates=False)
         self.repository.playlists[playlist.id] = playlist
         use_case = AddStreamToPlaylistUseCase(self.repository, self.queue_stream_repository)
 
-        with self.assertRaisesRegex(DuplicateStreamError, "Same title"):
+        with self.assertRaisesRegex(DuplicateStreamError, "Other title"):
             use_case.execute("playlist-1", "qs-candidate")
         self.assertEqual(playlist.streamIds, ["qs-existing"])
+
+    def test_add_stream_with_same_title_but_different_content_is_allowed_when_duplicates_disallowed(self):
+        existing = QueueStream(name="Video", uri="https://example.test/a", remoteId="abc", id="qs-existing")
+        candidate = QueueStream(name="Video", uri="https://example.test/b", remoteId="xyz", id="qs-candidate")
+        self.queue_stream_repository.queue_streams[existing.id] = existing
+        self.queue_stream_repository.queue_streams[candidate.id] = candidate
+        playlist = Playlist(name="Favorites", streamIds=["qs-existing"], id="playlist-1", allowDuplicates=False)
+        self.repository.playlists[playlist.id] = playlist
+        use_case = AddStreamToPlaylistUseCase(self.repository, self.queue_stream_repository)
+
+        use_case.execute("playlist-1", "qs-candidate")
+
+        self.assertEqual(playlist.streamIds, ["qs-existing", "qs-candidate"])
 
     def test_add_stream_matching_uri_is_allowed_when_duplicates_allowed(self):
         existing = QueueStream(name="Video", uri="https://example.test/a", id="qs-existing")
@@ -1981,6 +1994,98 @@ class FetchPlaylistFromSourcesUseCaseTests(unittest.TestCase):
 
         self.assertEqual([stream.remoteId for stream in result], ["o1", "o2"])
 
+    def test_cursor_trim_matches_legacy_length_before_append(self):
+        source = self.add_source("source-1", lastFetchedIds=[f"x{i}" for i in range(12)])
+        self.feed.results[source.uri] = {"channel_id": None, "entries": [feed_entry("n2"), feed_entry("n1")]}
+        playlist = self.add_playlist([source.id])
+
+        self.build().execute(playlist.id, batch_size=10, take_new_only=False)
+
+        # Legacy keeps lastFetchedIds[previous_length - batch_size:], so 12 + 2 IDs trim to 12 entries.
+        self.assertEqual(source.lastFetchedIds, [f"x{i}" for i in range(2, 12)] + ["n1", "n2"])
+
+    def test_channel_id_does_not_rewrite_existing_source_uri(self):
+        source = self.add_source("source-1", uri="https://www.youtube.com/@custom", remoteId="UCkeep")
+        self.feed.results[source.uri] = {"channel_id": "UC9", "entries": [feed_entry("c1")]}
+        playlist = self.add_playlist([source.id])
+
+        self.build().execute(playlist.id, batch_size=10, take_new_only=False)
+
+        self.assertEqual(source.remoteId, "UCkeep")
+        self.assertEqual(source.uri, "https://www.youtube.com/@custom")
+
+    def test_youtube_entries_without_id_or_title_are_skipped(self):
+        source = self.add_source("source-1")
+        self.feed.results[source.uri] = {
+            "channel_id": None,
+            "entries": [
+                feed_entry("y2"),
+                {"id": "", "title": "No id", "thumbnail": None, "is_members_only": False},
+                {"id": "y3", "title": "", "thumbnail": None, "is_members_only": False},
+                feed_entry("y1"),
+            ],
+        }
+        playlist = self.add_playlist([source.id])
+
+        result = self.build().execute(playlist.id, batch_size=10, take_new_only=False)
+
+        self.assertEqual([stream.remoteId for stream in result], ["y1", "y2"])
+
+    def test_unsupported_source_types_are_skipped_without_cursor_change(self):
+        rumble = self.add_source("rumble-1", uri="https://rumble.com/c/test",
+                                 streamSourceTypeId=StreamSourceType.RUMBLE.value, lastFetchedIds=["r0"])
+        self.feed.results[rumble.uri] = {"channel_id": None, "entries": [feed_entry("r1")]}
+        playlist = self.add_playlist([rumble.id])
+
+        result = self.build().execute(playlist.id, batch_size=10, take_new_only=False)
+
+        self.assertEqual(result, [])
+        self.assertEqual(rumble.lastFetchedIds, ["r0"])
+        self.assertIsNone(rumble.lastFetched)
+
+    def test_same_video_from_two_sources_is_dropped_when_duplicates_disallowed(self):
+        first = self.add_source("source-1", uri="https://www.youtube.com/@first")
+        second = self.add_source("source-2", uri="https://www.youtube.com/@second")
+        self.feed.results[first.uri] = {"channel_id": None, "entries": [feed_entry("s1")]}
+        self.feed.results[second.uri] = {"channel_id": None, "entries": [feed_entry("s1")]}
+        playlist = self.add_playlist([first.id, second.id], allow_duplicates=False)
+
+        result = self.build().execute(playlist.id, batch_size=10, take_new_only=False)
+
+        self.assertEqual([stream.remoteId for stream in result], ["s1"])
+        self.assertEqual(len(playlist.streamIds), 1)
+        self.assertIsNotNone(second.lastFetched)
+
+    def test_same_video_from_two_sources_is_kept_when_duplicates_allowed(self):
+        first = self.add_source("source-1", uri="https://www.youtube.com/@first")
+        second = self.add_source("source-2", uri="https://www.youtube.com/@second")
+        self.feed.results[first.uri] = {"channel_id": None, "entries": [feed_entry("s1")]}
+        self.feed.results[second.uri] = {"channel_id": None, "entries": [feed_entry("s1")]}
+        playlist = self.add_playlist([first.id, second.id], allow_duplicates=True)
+
+        result = self.build().execute(playlist.id, batch_size=10, take_new_only=False)
+
+        self.assertEqual([stream.remoteId for stream in result], ["s1", "s1"])
+        self.assertEqual(len(playlist.streamIds), 2)
+
+    def test_always_download_continues_after_a_failed_download(self):
+        class FirstDownloadFailsStub(StreamDownloadStub):
+            def download_stream(self, uri, playlist_name, audio_only=False, metadata=None):
+                self.uris.append(uri)
+                if len(self.uris) == 1:
+                    raise RuntimeError("download failed")
+                return f"/downloads/{uri}"
+
+        self.downloads = FirstDownloadFailsStub()
+        source = self.add_source("source-1", alwaysDownload=True)
+        self.feed.results[source.uri] = {"channel_id": None, "entries": [feed_entry("d2"), feed_entry("d1")]}
+        playlist = self.add_playlist([source.id])
+
+        result = self.build().execute(playlist.id, batch_size=10, take_new_only=False)
+
+        self.assertEqual(len(result), 2)
+        self.assertEqual(self.downloads.uris, [stream.uri for stream in result])
+
 
 class FetchPlaylistFromSourcesAdapterTests(unittest.TestCase):
     def test_forwards_arguments_and_returns_use_case_result(self):
@@ -2165,6 +2270,92 @@ class ToggleQueueStreamWatchedUseCaseTests(unittest.TestCase):
     def test_toggle_missing_queue_stream_raises_value_error(self):
         with self.assertRaisesRegex(ValueError, "qs-missing"):
             self.use_case.execute("qs-missing")
+
+
+class WebMissingRecordRouteTests(unittest.TestCase):
+    def setUp(self):
+        import server as server_refactor
+
+        self.playlists = PlaylistRepositoryStub()
+        self.queue_streams = QueueStreamRepositoryStub()
+        server_refactor.app.config.update(TESTING=True)
+        patcher = patch.multiple(
+            server_refactor,
+            getPlaylistUseCase=GetPlaylistUseCase(self.playlists),
+            getAllPlaylistsUseCase=GetAllPlaylistsUseCase(self.playlists),
+            getPlaylistDetailsUseCase=unittest.mock.MagicMock(execute=unittest.mock.MagicMock(return_value=None)),
+            createPlaylistUseCase=CreatePlaylistUseCase(self.playlists),
+            deletePlaylistUseCase=DeletePlaylistUseCase(self.playlists),
+            getQueueStreamDetailsUseCase=GetQueueStreamDetailsUseCase(self.queue_streams),
+            getAllQueueStreamsUseCase=GetAllQueueStreamsUseCase(self.queue_streams),
+            deleteQueueStreamUseCase=DeleteQueueStreamUseCase(self.queue_streams),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.server = server_refactor
+        csrf_patcher = patch.dict(server_refactor.app.config, {"WTF_CSRF_ENABLED": False})
+        csrf_patcher.start()
+        self.addCleanup(csrf_patcher.stop)
+
+    def test_playlist_details_for_missing_playlist_falls_back_to_index(self):
+        with self.server.app.test_client() as client:
+            response = client.get("/playlists/missing")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Playlists", response.data)
+
+    def test_playlist_edit_for_missing_playlist_falls_back_to_index(self):
+        with self.server.app.test_client() as client:
+            response = client.get("/playlists/edit/missing")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.playlists.get_all(), [])
+
+    def test_playlist_delete_get_for_missing_playlist_does_not_confirm(self):
+        with self.server.app.test_client() as client:
+            response = client.get("/playlists/delete/missing")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(b"Are you sure you want to delete", response.data)
+
+    def test_playlist_delete_post_removes_playlist_and_redirects(self):
+        playlist = Playlist(name="Doomed", id="doomed")
+        self.playlists.playlists[playlist.id] = playlist
+
+        with self.server.app.test_client() as client:
+            response = client.post("/playlists/delete/doomed")
+
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["Location"], "/playlists")
+        self.assertEqual(self.playlists.get_all(), [])
+
+    def test_playlist_create_with_blank_name_is_not_saved(self):
+        with self.server.app.test_client() as client:
+            response = client.post("/playlists/create", data={"name": "", "sortOrder": "1"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.playlists.get_all(), [])
+
+    def test_queue_stream_details_for_missing_record_falls_back_to_index(self):
+        with self.server.app.test_client() as client:
+            response = client.get("/queueStreams/missing")
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_queue_stream_delete_for_missing_record_does_not_delete(self):
+        with patch.object(self.queue_streams, "delete") as delete:
+            with self.server.app.test_client() as client:
+                response = client.post("/queueStreams/delete/missing")
+
+        self.assertEqual(response.status_code, 200)
+        delete.assert_not_called()
+
+    def test_fetch_for_missing_playlist_returns_json_404(self):
+        with self.server.app.test_client() as client:
+            response = client.post("/fetch/missing")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("missing", response.json["error"])
 
 
 if __name__ == "__main__":

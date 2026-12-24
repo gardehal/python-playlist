@@ -24,6 +24,9 @@ It should not be used as a log of every session or minor change. Entries should 
 - [2026-12-22] A migration would overlap the hexagonal cutover and rewrite every route and the web tests that prove parity. Flask features have no drop-in replacement: about 40 `flash()` calls feeding toasts, Flask-WTF forms, `CSRFProtect`, and Bootstrap-Flask.
 - [2026-12-22] Size of the web layer if revisited: 33 `@app.route` routes, about 17 templates using `url_for` and `get_flashed_messages`, and about 78 test matches on the Flask test client. Effort was estimated by reading, not by a spike. If typing is needed, add Pydantic models at the use-case boundary instead.
 
+### Legacy Service
+- [2026-12-24] `services/LegacyService.py` stays for now. It is a manual run-once tool to repair data the author broke earlier in the repo, not a live code path. Its `refactor*` functions and the `print(line)` dump are kept on purpose; do not delete them as dead code.
+
 ### Source Metadata
 - [2026-11-07] Odysee RSS exposes per-video thumbnails via `itunes:image[href]`; store the URL at fetch time.
 - [2026-11-07] CLI `-add` omits `isWeb` and `remoteId`; infer both from YouTube URIs so manual

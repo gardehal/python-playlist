@@ -6,7 +6,7 @@
 - A wrong `isWeb` or type is silent. The new fetch path skips any source it does not support, with only a warning ([fetch_playlist_from_sources_use_case.py](/C:/Users/alex6/Documents/GitHub/python-playlists/application/use_cases/fetch_playlist_from_sources_use_case.py:62)).
 - Type detection already exists in the legacy `StreamSourceTypeUtil.strToStreamSourceType` ([enums/StreamSourceType.py](/C:/Users/alex6/Documents/GitHub/python-playlists/enums/StreamSourceType.py)), but the create path does not call it. It uses substring matching, so any URI containing `vk` matches VK.
 - Local directories use the `DICTIONARY` type, and the legacy directory fetch sets `remoteId=None` ([services/FetchService.py](/C:/Users/alex6/Documents/GitHub/python-playlists/services/FetchService.py:157)).
-- Provider research is in [fetch-sources research](2026-12-22-1437-fetch-sources-research.md). It is input for this plan, not a plan.
+- Provider research is in [fetch-sources research](../research/2026-12-22-1437-fetch-sources-research.md). It is input for this plan, not a plan.
 
 ## Scope
 

@@ -113,15 +113,10 @@ Program for queueing and playing videos from list or from sources like channels 
 
 ### Has Plans
 
-- [Download playlist as audio](docs/plans/2026-11-07-0910-playlist-audio-downloads.md)
 - [Dynamic playlist fetch updates, toasts and page reload](docs/plans/2026-11-07-0755-dynamic-playlist-fetch-updates.md)
 - [Readable stream source IDs](docs/plans/2026-12-22-1152-readable-stream-source-ids.md): `<source>_<channel>_<short-hex>` instead of GUIDs
 - [Real logging](docs/plans/2026-12-22-1148-logging.md) to replace `printS` and `printD`
 - [Background playback, stream length and upload time](docs/plans/2026-12-22-1248-playback-length-upload-time.md)
-- [Hexagonal architecture refactor](docs/plans/2026-08-22-transition-to-hexagonal-architecture.md):
-  - clean up web (some templates fine, JS is a mess)
-  - clean up CLI
-  - clean up business logic
 
 ### Needs Plans
 
@@ -131,7 +126,7 @@ Program for queueing and playing videos from list or from sources like channels 
 - reset doesn't work, not resetting sources
 
 **Sources and fetch**
-- more fetch sources (Twitter/X, Instagram, Rumble, local directory, Facebook): see [research](docs/plans/2026-12-22-1437-fetch-sources-research.md). Rumble 403 is deferred; no login or cookies, as the app is accountless
+- more fetch sources (Twitter/X, Instagram, Rumble, local directory, Facebook): see [research](docs/research/2026-12-22-1437-fetch-sources-research.md). Rumble 403 is deferred; no login or cookies, as the app is accountless
 
 **CLI**
 - with argumentor, can still use i0 (castFunc)? if not, rewrite docs and remove functions that expect/use this

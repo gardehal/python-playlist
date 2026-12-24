@@ -1,6 +1,6 @@
 # Migrate Remaining pytubefix Usage to yt-dlp
 
-Continues [YouTube download evolution](2026-08-16-youtube-download-evolution.md).
+Continues [YouTube download evolution](../research/2026-08-16-youtube-download-evolution.md).
 
 ## Problem
 
@@ -10,7 +10,7 @@ The README suggests pytubefix is still a download fallback, but `DownloadService
 
 ## Decisions
 
-- D1: Treat this as a follow-up to `2026-08-16-youtube-download-evolution.md`; preserve that document's experiment history and update only its current-state summary when appropriate.
+- D1: Treat this as a follow-up to `docs/research/2026-08-16-youtube-download-evolution.md`; preserve that document's experiment history and update only its current-state summary when appropriate.
 - D2: Make yt-dlp the only YouTube implementation. Do not retain or add a pytubefix rescue fallback.
 - D3: Replace pytubefix title lookup only for YouTube videos in `SharedService.getPageTitle`; preserve the existing non-YouTube lookup behavior.
 - D4: Remove `FetchService.fetchYoutube` if call-site verification still shows it is unused; keep the active `fetchYoutubeYdl` path.
@@ -32,7 +32,7 @@ The README suggests pytubefix is still a download fallback, but `DownloadService
 - [x] Test mocked title lookup and import all three services with pytubefix imports blocked.
 - [x] User verified CLI YouTube title lookup and a short-video download through the application.
 - [x] Remove `pytubefix` from `requirements.txt`; no Python imports remain.
-- [x] Remove the obsolete README TODO and update the current-state summary in `docs/plans/2026-08-16-youtube-download-evolution.md`.
+- [x] Remove the obsolete README TODO and update the current-state summary in `docs/research/2026-08-16-youtube-download-evolution.md`.
 - [x] User retested the previously failing YouTube titles; downloads succeeded.
 - [x] Verify generated and custom filenames remove `!()'` while preserving the extension and generated-name separators.
 - [x] Document the Node.js availability caveat for YouTube downloads in `README.md`; successful output naming was verified.

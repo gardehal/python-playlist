@@ -274,6 +274,23 @@ class QueueStreamUseCaseTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIsNotNone(stream.watched)
 
+    def test_play_back_flag_stops_watched_stream_from_skipping_forward(self):
+        import server
+
+        stream = QueueStream(name="Video", uri="https://youtube.com/watch?v=back123", id="stream-back")
+        stream.watched = datetime(2026, 1, 1)
+        playlist = Playlist(name="Playlist", streamIds=[stream.id], playWatchedStreams=False, id="playlist-back")
+        details = SimpleNamespace(playlist=playlist, queue_streams=[stream])
+        with patch.object(server, "getPlaylistDetailsUseCase", SimpleNamespace(execute=lambda playlist_id: details)), \
+             patch.object(server, "getAllPlaylistsUseCase", SimpleNamespace(execute=lambda: [playlist])), \
+             patch.object(server, "getQueueStreamPlaybackUrlsUseCase", GetQueueStreamPlaybackUrlsUseCase()):
+            with server.app.test_client() as client:
+                skipped = client.get("/play/playlist-back", query_string={"index": 0})
+                back = client.get("/play/playlist-back", query_string={"index": 0, "back": "True"})
+
+        self.assertEqual(skipped.status_code, 302)
+        self.assertEqual(back.status_code, 200)
+
     def test_copy_creates_a_distinct_stream_for_each_playlist(self):
         source = QueueStream(name="Video", uri="https://example.com/video", id="source-1")
         self.repository.queue_streams[source.id] = source

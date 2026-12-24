@@ -19,7 +19,7 @@ Program for queueing and playing videos from list or from sources like channels 
     - This will also create the .env file for settings.
 1. Optional: Update the file .env with setting and secrets:
     - Change the values to your liking:
-      - Values which are booleans must be Python parsable, "True", "False", "1", "0" etc.
+      - Boolean values must be exactly `True` or `False` (case-sensitive, quotes optional). Any other value, such as `true`, `1` or `0`, is treated as `False`.
       - Paths should be absolute, otherwise they will only work from that relative folder.
       - BROWSER_NAME is just a short hand name for your browser, compatible with the start Windows CLI command, "chrome", "firefox", "msedge", "vivaldi" etc.
 

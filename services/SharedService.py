@@ -54,7 +54,7 @@ class SharedService():
                 except Exception as e:
                     printS(f"Could not fetch name from URL {url}:\n{e}", color = BashColor.FAIL)
                     return None
-        except:
+        except Exception:
             printS(f"Could not get name from source, please try again.", color = BashColor.FAIL)
             return None
 

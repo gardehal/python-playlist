@@ -1,8 +1,6 @@
 {% extends "layout.html" %}
 {% block title %}{{ playlist.name }}{% endblock %}
 {% block content %}
-    {% include "components/addToPlaylistModal.html" %}
-
     <h1>{{ playlist.name }}</h1>
     
     <p>Description: {{ playlist.description }}</p>

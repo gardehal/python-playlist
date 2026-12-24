@@ -27,12 +27,12 @@ class Settings():
             shutil.copy2(envFilePathExample, envFilePath)
             printS("Created a setting file, ", envFilePath, ", you may want to update some of the settings for security purposes according to the installation guide in README.md.\n\n", color = BashColor.OKGREEN)
 
-        self.debug = eval(os.environ.get("DEBUG"))
+        self.debug = os.environ.get("DEBUG") == "True"
         self.localStoragePath = os.environ.get("LOCAL_STORAGE_PATH")
-        self.logWatched = eval(os.environ.get("LOG_WATCHED"))
-        self.downloadWebStreams = eval(os.environ.get("DOWNLOAD_WEB_STREAMS"))
-        self.removeWatchedOnFetch = eval(os.environ.get("REMOVE_WATCHED_ON_FETCH"))
-        self.playedAlwaysWatched = eval(os.environ.get("PLAYED_ALWAYS_WATCHED"))
+        self.logWatched = os.environ.get("LOG_WATCHED") == "True"
+        self.downloadWebStreams = os.environ.get("DOWNLOAD_WEB_STREAMS") == "True"
+        self.removeWatchedOnFetch = os.environ.get("REMOVE_WATCHED_ON_FETCH") == "True"
+        self.playedAlwaysWatched = os.environ.get("PLAYED_ALWAYS_WATCHED") == "True"
         self.watchedLogFilepath = os.environ.get("WATCHED_LOG_FILEPATH")
         self.logDirPath = os.environ.get("LOG_DIR_PATH")
         self.browserName = os.environ.get("BROWSE_NAME")

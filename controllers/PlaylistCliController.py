@@ -250,7 +250,7 @@ class PlaylistCliController():
                 _takeAfter = datetime.strptime(takeAfter, "%Y-%m-%d")
             if(takeBefore != None):
                 _takeBefore = datetime.strptime(takeBefore, "%Y-%m-%d")
-        except:
+        except Exception:
             printS("Dates for takeAfter or takeBefore were not valid, see help print for format.", color = BashColor.FAIL)
             return result
         
@@ -369,7 +369,7 @@ class PlaylistCliController():
             try:
                 nameRegexCompiled = re.compile(nameRegex)
                 # nameRegex OK
-            except:
+            except Exception:
                 printS("Failed to download playlist, input nameRegex must compile to a regex pattern.", color = BashColor.FAIL)
                 return result
         

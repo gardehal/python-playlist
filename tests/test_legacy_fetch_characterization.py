@@ -75,6 +75,17 @@ def _load_legacy_playlist_service():
 
 
 class LegacyFetchCharacterizationTests(unittest.TestCase):
+    def test_timestamp_to_seconds_parses_valid_formats_and_returns_none_otherwise(self):
+        module = _load_legacy_fetch_service()
+        service = module.FetchService.__new__(module.FetchService)
+
+        self.assertEqual(service.timestampToSeconds("41"), 41)
+        self.assertEqual(service.timestampToSeconds("2:30"), 150)
+        self.assertEqual(service.timestampToSeconds("03:01:57"), 10917)
+        for invalid in ["", "1:", ":30", "1::2", "1:2:3:4"]:
+            with self.subTest(timestamp=invalid):
+                self.assertIsNone(service.timestampToSeconds(invalid))
+
     def make_fetch_service(self, playlist, sources):
         module = _load_legacy_fetch_service()
         service = module.FetchService.__new__(module.FetchService)

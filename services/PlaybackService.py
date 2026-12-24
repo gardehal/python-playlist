@@ -94,7 +94,7 @@ class PlaybackService():
         try:
             if(True): # Play in CLI mode
                 playResult = self.playCli(playlist, streams)
-        except:
+        except Exception:
             printStack(doPrint = self.settings.debug)
             
         resultPrint = ""

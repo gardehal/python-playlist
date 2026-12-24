@@ -119,8 +119,6 @@ class DownloadService():
         
         try:
             node_path = shutil.which("node")
-            print("Node path that Python sees:", node_path)
-            print("Node version:", os.popen("node -v").read().strip())
 
             ydl_opts = {
                 'format': f'bestvideo[ext={fileExtension}]+bestaudio[ext=m4a]/best[ext={fileExtension}]/best',

@@ -270,7 +270,7 @@ class FetchService():
             br.open(requestUrl)
             html = br.response().read()
             document = BeautifulSoup(html, 'html.parser')
-        except:
+        except Exception:
             printS("Channel \"", streamSource.name, "\" (URL: ", streamSource.uri, ") could not be found or is not valid. Please remove it and add it back.", color = BashColor.FAIL)
             return emptyReturn
 
@@ -293,7 +293,7 @@ class FetchService():
             videosJson = json.loads(videosScriptJson)
             jsonMatches = videoRenderer.find(videosJson)
             streams = [_.value for _ in jsonMatches][0:batchSize]
-        except:
+        except Exception:
             printS(f"Could not find any videos for channel {streamSource.name}.", color = BashColor.WARNING)
             return emptyReturn
 
@@ -368,7 +368,7 @@ class FetchService():
         
         try:
             document = parseString(xml)
-        except:
+        except Exception:
             printS("Channel \"", streamSource.name, "\" (URL: ", streamSource.uri, ") could not be found or is not valid. Please remove it and add it back.", color = BashColor.FAIL)
             return emptyReturn
 
@@ -452,7 +452,7 @@ class FetchService():
             br.open(requestUrl)
             html = br.response().read()
             document = BeautifulSoup(html, 'html.parser')
-        except:
+        except Exception:
             printS("Channel \"", streamSource.name, "\" (URL: ", streamSource.uri, ") could not be found or is not valid. Please remove it and add it back.", color = BashColor.FAIL)
             return emptyReturn
 
@@ -598,7 +598,7 @@ class FetchService():
         
         return self.playlistService.get(playlist.id, includeSoftDeleted)   
 
-    def timestampToSeconds(self, timestamp: str) -> int:
+    def timestampToSeconds(self, timestamp: str) -> int | None:
         """
         Get seconds from timestamps like 41 (ss), 2:30 (MM:ss), or 03:01:57 (hh:MM:ss). Longer strings or missing numbers returns None.
 
@@ -606,12 +606,16 @@ class FetchService():
             timestamp (str): Timestamp to convert.
             
         Returns:
-            int: Seconds.
+            int | None: Seconds.
         """
         
         # https://stackoverflow.com/questions/6402812/how-to-convert-an-hmmss-time-string-to-seconds-in-python
+        parts = timestamp.split(':')
+        if(len(parts) > 3 or any(part == '' for part in parts)):
+            return None
+
         result = 0
-        for part in timestamp.split(':'):
+        for part in parts:
             result = result * 60 + int(part, 10)
             
         return result

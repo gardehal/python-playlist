@@ -91,9 +91,6 @@ def cleanupDownloadTasks(now=None):
         if activeDownloadTasks.get(task["playlistId"]) == taskId:
             activeDownloadTasks.pop(task["playlistId"], None)
               
-def reloadPage():
-    return redirect(request.referrer or url_for("index"))
-
 @app.route("/")
 @app.route("/index")
 def index():
@@ -493,7 +490,7 @@ def play(playlistId: str):
     playIndex = int(request.args.get("index", 0))
     watchedId = request.args.get("watchedId", None)
     unwatchId = request.args.get("unwatchId", None)
-    back = eval(request.args.get("back", "False"))
+    back = request.args.get("back", "False") == "True"
     
     try:
         if(watchedId):

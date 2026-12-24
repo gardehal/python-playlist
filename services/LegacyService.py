@@ -25,9 +25,9 @@ class LegacyService():
         self.playlistService = PlaylistService()
         self.queueStreamService = QueueStreamService()
         self.streamSourceService = StreamSourceService()
-        self.lastFetchedIdRegex = re.compile("\s*\"lastFetchedId\":\s*\"?.*\"?,?", re.RegexFlag.IGNORECASE)
-        self.stringValueRegex = re.compile("\s*\".*\":\s*\"(.*)\",?", re.RegexFlag.IGNORECASE)
-        self.nullValueRegex = re.compile("\s*\".*\":\s*null,?", re.RegexFlag.IGNORECASE)
+        self.lastFetchedIdRegex = re.compile(r'\s*"lastFetchedId":\s*"?.*"?,?', re.RegexFlag.IGNORECASE)
+        self.stringValueRegex = re.compile(r'\s*".*":\s*"(.*)",?', re.RegexFlag.IGNORECASE)
+        self.nullValueRegex = re.compile(r'\s*".*":\s*null,?', re.RegexFlag.IGNORECASE)
         
     def getFilePath(self, id: str) -> str:
         """
@@ -124,7 +124,7 @@ class LegacyService():
                 with open(self.getFilePath(item.id), "w") as file:
                     file.writelines(updatedContent)
                 result.append(item.id)
-            except:
+            except Exception:
                 printStack()
         
         return result
@@ -151,7 +151,7 @@ class LegacyService():
                     
                 self.playlistService.update(item, True)
                 result.append(item.id)
-            except:
+            except Exception:
                 printStack()
                 quit()
                 
@@ -162,7 +162,7 @@ class LegacyService():
                     
                 self.streamSourceService.update(item, True)
                 result.append(item.id)
-            except:
+            except Exception:
                 printStack()
                 quit()
                 
@@ -172,7 +172,7 @@ class LegacyService():
                 
                 self.queueStreamService.update(item, True)
                 result.append(item.id)
-            except:
+            except Exception:
                 printStack()
                 quit()
         

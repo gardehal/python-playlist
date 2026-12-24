@@ -7,9 +7,9 @@ from model.StreamSource import StreamSource
 
 class PlaylistDetailed():
     def __init__(self,
-                 playlists: List[Playlist] = [],
-                 queueStreams: List[QueueStream] = [],
-                 streamSources: List[StreamSource] = [],):
-        self.playlists: List[Playlist] = playlists
-        self.queueStreams: List[QueueStream] = queueStreams
-        self.streamSources: List[StreamSource] = streamSources
+                 playlists: List[Playlist] = None,
+                 queueStreams: List[QueueStream] = None,
+                 streamSources: List[StreamSource] = None,):
+        self.playlists: List[Playlist] = playlists if playlists is not None else []
+        self.queueStreams: List[QueueStream] = queueStreams if queueStreams is not None else []
+        self.streamSources: List[StreamSource] = streamSources if streamSources is not None else []

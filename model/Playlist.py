@@ -7,11 +7,11 @@ from grdUtil.DateTimeUtil import getDateTime
 class Playlist():
     def __init__(self, 
                  name: str = None,
-                 streamIds: List[str] = List[str], 
+                 streamIds: List[str] = None, 
                  lastWatchedIndex: int = None,
                  playWatchedStreams: bool = True,
                  allowDuplicates: bool = True,
-                 streamSourceIds: List[str] = List[str],
+                 streamSourceIds: List[str] = None,
                  description: str = None,
                  favorite: bool = False,
                  sortOrder: int = 1, # Ascending, includes negatives
@@ -21,11 +21,11 @@ class Playlist():
                  id: str = None,
                  thumbnailUrl: str = None):
         self.name: str = name
-        self.streamIds: List[str] = streamIds
+        self.streamIds: List[str] = streamIds if streamIds is not None else []
         self.lastWatchedIndex: int = lastWatchedIndex
         self.playWatchedStreams: bool = playWatchedStreams
         self.allowDuplicates: bool = allowDuplicates
-        self.streamSourceIds: List[str] = streamSourceIds
+        self.streamSourceIds: List[str] = streamSourceIds if streamSourceIds is not None else []
         self.description: str = description
         self.thumbnailUrl: str = thumbnailUrl
         self.favorite: bool = favorite

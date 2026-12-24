@@ -28,7 +28,7 @@ class QueueStream:
         self.watched: datetime = watched
         self.backgroundContent: bool = backgroundContent
         self.playtimeSeconds: int = playtimeSeconds
-        self.publishedAt: int = publishedAt
+        self.publishedAt: datetime = publishedAt
         self.deleted: datetime = deleted
         self.added: datetime = added
         self.id: str = id

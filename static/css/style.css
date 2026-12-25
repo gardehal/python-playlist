@@ -40,6 +40,11 @@
     margin: 0;
 }
 
+.row:not(#navbar)
+{
+    gap: 0.5rem;
+}
+
 #navbar
 {
     margin-left: -0.75rem;

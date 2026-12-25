@@ -1,8 +1,12 @@
+import json
+import os
 import threading
 import time
 import uuid
+from collections import deque
+from datetime import date
 
-from flask import Flask, render_template, request, redirect, url_for, flash, jsonify
+from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, abort
 from flask_wtf import CSRFProtect
 from flask_wtf.csrf import generate_csrf
 from flask_bootstrap import Bootstrap5
@@ -14,6 +18,7 @@ from forms.YoutubePlaylistForm import *
 
 from Settings import *
 from composition_root import CompositionRoot
+from exceptions.domain_exceptions import StreamSourceError
 from enums.StreamSourceType import StreamSourceType
 
 app = Flask(__name__)
@@ -21,6 +26,10 @@ csrf = CSRFProtect(app)
 app.secret_key = "foo"# TODO, add to settings
 bootstrap = Bootstrap5(app)
 settings = Settings()
+
+@app.context_processor
+def injectDebugTools():
+    return {"debugTools": settings.debugTools}
 
 application = CompositionRoot()
 
@@ -48,6 +57,9 @@ addStreamToPlaylistUseCase = application.add_stream_to_playlist
 addStreamSourceToPlaylistUseCase = application.add_stream_source_to_playlist
 copyQueueStreamToPlaylistsUseCase = application.copy_queue_stream_to_playlists
 getStreamSourceDetailsUseCase = application.get_stream_source_details
+resetStreamSourceFetchUseCase = application.reset_stream_source_fetch
+dryRunStreamSourceFetchUseCase = application.dry_run_stream_source_fetch
+probeStreamUrlUseCase = application.probe_stream_url
 getSoftDeletedEntitiesUseCase = application.get_soft_deleted_entities
 pruneWatchedQueueStreamsUseCase = application.prune_watched_queue_streams
 purgeSoftDeletedEntitiesUseCase = application.purge_soft_deleted_entities
@@ -97,6 +109,109 @@ def index():
     default_id = settings.defaultPlaylistId
     is_default_valid = bool(default_id and getPlaylistUseCase.execute(default_id))
     return render_template("index.html", defaultPlaylistId=settings.defaultPlaylistId, isDefaultValid=is_default_valid)
+
+DEBUG_RECORD_FOLDERS = {"playlist": "Playlist", "queueStream": "QueueStream", "streamSource": "StreamSource"}
+
+def _debugRecordPath(kind: str, id: str) -> str:
+    folder = DEBUG_RECORD_FOLDERS.get(kind)
+    if not settings.debugTools or folder is None or os.path.basename(id) != id:
+        abort(404)
+    filepath = os.path.join(settings.localStoragePath, folder, f"{id}.json")
+    if not os.path.isfile(filepath):
+        abort(404)
+    return filepath
+
+@app.route("/debug/record/<kind>/<id>")
+def debugRecord(kind: str, id: str):
+    filepath = _debugRecordPath(kind, id)
+    with open(filepath, encoding="utf-8") as file:
+        content = json.dumps(json.load(file), indent=2, ensure_ascii=False)
+    return render_template("debug/record.html", kind=kind, id=id, content=content)
+
+@app.route("/debug/record/<kind>/<id>/open", methods=["POST"])
+def debugOpenRecord(kind: str, id: str):
+    filepath = _debugRecordPath(kind, id)
+    if not hasattr(os, "startfile"):
+        flash("Opening files is only supported on Windows.", "error")
+    else:
+        try:
+            os.startfile(filepath)
+        except OSError as e:
+            flash(f"Could not open the file: {e}", "error")
+    return redirect(url_for("debugRecord", kind=kind, id=id), code=303)
+
+@app.route("/debug/streamSources/<id>/reset", methods=["POST"])
+def debugResetStreamSource(id: str):
+    if not settings.debugTools:
+        abort(404)
+    try:
+        streamSource = resetStreamSourceFetchUseCase.execute(id)
+    except StreamSourceError:
+        abort(404)
+    flash(f"Reset fetched IDs for '{streamSource.name}'.", "success")
+    return redirect(url_for("streamSourcesDetails", id=id), code=303)
+
+@app.route("/debug/streamSources/<id>/dry-run", methods=["POST"])
+def debugDryRunStreamSource(id: str):
+    if not settings.debugTools:
+        abort(404)
+    try:
+        candidates = dryRunStreamSourceFetchUseCase.execute(id, settings.fetchLimitSingleSource)
+    except StreamSourceError as e:
+        flash(str(e), "error")
+        return redirect(url_for("streamSourcesDetails", id=id), code=303)
+    except Exception as e:
+        flash(f"Dry run failed: {e}", "error")
+        return redirect(url_for("streamSourcesDetails", id=id), code=303)
+    return render_template("debug/dry_run.html", streamSourceId=id, candidates=candidates)
+
+@app.route("/debug/probe")
+def debugProbe():
+    if not settings.debugTools:
+        abort(404)
+    url = request.args.get("url", "").strip()
+    metadata = None
+    if url:
+        try:
+            metadata = probeStreamUrlUseCase.execute(url)
+        except ValueError as e:
+            flash(str(e), "error")
+        except Exception as e:
+            flash(f"Probe failed: {e}", "error")
+    return render_template("debug/probe.html", url=url, metadata=metadata)
+
+@app.route("/debug/tasks")
+def debugTasks():
+    if not settings.debugTools:
+        abort(404)
+    tasks = []
+    with fetchTasksLock:
+        for taskId, task in fetchTasks.items():
+            tasks.append({"kind": "fetch", "taskId": taskId, **_copyTaskFields(task)})
+    with downloadTasksLock:
+        for taskId, task in downloadTasks.items():
+            tasks.append({"kind": "download", "taskId": taskId, **_copyTaskFields(task)})
+    return render_template("debug/tasks.html", tasks=tasks)
+
+def _copyTaskFields(task: dict) -> dict:
+    return {key: list(value) if isinstance(value, list) else value for key, value in task.items()}
+
+DEBUG_LOG_TAIL_LINES = 200
+
+@app.route("/debug/logs")
+def debugLogs():
+    if not settings.debugTools:
+        abort(404)
+    # grdUtil writes today's log to <logDirPath>/<YYYY-MM-DD>.md.
+    filename = date.today().isoformat() + ".md"
+    content = None
+    if settings.logDirPath:
+        filepath = os.path.join(settings.logDirPath, filename)
+        if os.path.isfile(filepath):
+            with open(filepath, encoding="utf-8", errors="replace") as file:
+                content = "".join(deque(file, maxlen=DEBUG_LOG_TAIL_LINES))
+    return render_template("debug/logs.html", filename=filename, content=content, lineCount=DEBUG_LOG_TAIL_LINES)
+
 
 @app.route("/help")
 @app.route("/docs")

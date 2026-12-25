@@ -31,3 +31,7 @@ class StreamDownloadProvider(ABC):
         metadata: Optional[AudioDownloadMetadata] = None,
     ) -> Optional[str]:
         pass
+
+    def probe_metadata(self, uri: str) -> dict:
+        """Return metadata for a URL without downloading it."""
+        raise NotImplementedError("This stream download provider cannot probe metadata.")

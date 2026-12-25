@@ -1,0 +1,18 @@
+{% extends "layout.html" %}
+{% block title %}Probe URL{% endblock %}
+{% block content %}
+    <h1>Probe URL</h1>
+    <p>Looks up YouTube metadata for a URL. Nothing is downloaded or saved.</p>
+    <form method="get" action="{{ url_for("debugProbe") }}">
+        <input type="url" name="url" value="{{ url }}" placeholder="https://www.youtube.com/watch?v=..." required>
+        <button class="btn" type="submit">Probe</button>
+    </form>
+    {% if metadata %}
+        <table>
+            <tr><th>ID</th><td>{{ metadata.id or "-" }}</td></tr>
+            <tr><th>Title</th><td>{{ metadata.title or "-" }}</td></tr>
+            <tr><th>Uploader</th><td>{{ metadata.uploader or "-" }}</td></tr>
+            <tr><th>Duration (s)</th><td>{{ metadata.duration or "-" }}</td></tr>
+        </table>
+    {% endif %}
+{% endblock %}

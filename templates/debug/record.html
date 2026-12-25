@@ -1,0 +1,12 @@
+{% extends "layout.html" %}
+{% block title %}Record JSON {{ id }}{% endblock %}
+{% block content %}
+    <h1>Record JSON: {{ kind }} {{ id }}</h1>
+    <p>Read-only view of the stored file.</p>
+    <form method="post" action="{{ url_for("debugOpenRecord", kind=kind, id=id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn" type="submit">Open JSON file</button>
+    </form>
+    <pre>{{ content }}</pre>
+
+{% endblock %}

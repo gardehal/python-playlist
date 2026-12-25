@@ -2617,5 +2617,388 @@ class WebMissingRecordRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
 
 
+class DebugRecordRouteTests(unittest.TestCase):
+    def setUp(self):
+        import server as server_refactor
+
+        self.server = server_refactor
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        os.makedirs(os.path.join(self.temp.name, "Playlist"))
+        with open(os.path.join(self.temp.name, "Playlist", "pl-1.json"), "w", encoding="utf-8") as file:
+            file.write('{"id": "pl-1", "name": "Mine"}')
+        self.settings_patch = patch.multiple(server_refactor.settings, localStoragePath=self.temp.name, debugTools=True)
+        self.settings_patch.start()
+        self.addCleanup(self.settings_patch.stop)
+
+    def test_record_route_returns_json_when_debug_tools_enabled(self):
+        with self.server.app.test_client() as client:
+            response = client.get("/debug/record/playlist/pl-1")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Mine", response.data)
+
+    def test_record_route_is_hidden_when_debug_tools_disabled(self):
+        self.settings_patch.stop()
+        with patch.multiple(self.server.settings, localStoragePath=self.temp.name, debugTools=False):
+            with self.server.app.test_client() as client:
+                response = client.get("/debug/record/playlist/pl-1")
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_record_route_rejects_path_traversal_and_missing_records(self):
+        with self.server.app.test_client() as client:
+            traversal = client.get("/debug/record/playlist/..%2F..%2Fsecret")
+            missing = client.get("/debug/record/playlist/pl-missing")
+            unknown_kind = client.get("/debug/record/unknown/pl-1")
+
+        self.assertEqual(traversal.status_code, 404)
+        self.assertEqual(missing.status_code, 404)
+        self.assertEqual(unknown_kind.status_code, 404)
+
+    def test_open_route_starts_record_file_when_debug_tools_enabled(self):
+        with patch.dict(self.server.app.config, {"WTF_CSRF_ENABLED": False}), \
+                patch.object(os, "startfile", create=True) as startfile:
+            with self.server.app.test_client() as client:
+                response = client.post("/debug/record/playlist/pl-1/open")
+
+        self.assertEqual(response.status_code, 303)
+        startfile.assert_called_once_with(os.path.join(self.temp.name, "Playlist", "pl-1.json"))
+
+    def test_open_route_is_hidden_when_debug_tools_disabled(self):
+        self.settings_patch.stop()
+        with patch.dict(self.server.app.config, {"WTF_CSRF_ENABLED": False}), \
+                patch.object(os, "startfile", create=True) as startfile, \
+                patch.multiple(self.server.settings, localStoragePath=self.temp.name, debugTools=False):
+            with self.server.app.test_client() as client:
+                response = client.post("/debug/record/playlist/pl-1/open")
+
+        self.assertEqual(response.status_code, 404)
+        startfile.assert_not_called()
+
+    def test_open_route_rejects_path_traversal_when_debug_tools_enabled(self):
+        with patch.dict(self.server.app.config, {"WTF_CSRF_ENABLED": False}), \
+                patch.object(os, "startfile", create=True) as startfile:
+            with self.server.app.test_client() as client:
+                response = client.post("/debug/record/playlist/..%2F..%2Fsecret/open")
+
+        self.assertEqual(response.status_code, 404)
+        startfile.assert_not_called()
+
+
+class DebugLogRouteTests(unittest.TestCase):
+    def setUp(self):
+        import server as server_refactor
+        from datetime import date
+
+        self.server = server_refactor
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.logFile = os.path.join(self.temp.name, date.today().isoformat() + ".md")
+        self.settings_patch = patch.multiple(server_refactor.settings, logDirPath=self.temp.name, debugTools=True)
+        self.settings_patch.start()
+        self.addCleanup(self.settings_patch.stop)
+
+    def test_log_route_shows_only_the_last_lines(self):
+        with open(self.logFile, "w", encoding="utf-8") as file:
+            file.writelines(f"entry-{i:03d}\n" for i in range(250))
+
+        with self.server.app.test_client() as client:
+            response = client.get("/debug/logs")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"entry-249", response.data)
+        self.assertIn(b"entry-050", response.data)
+        self.assertNotIn(b"entry-049", response.data)
+
+    def test_log_route_reports_missing_log_file(self):
+        with self.server.app.test_client() as client:
+            response = client.get("/debug/logs")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"No log file for today", response.data)
+
+    def test_log_route_is_hidden_when_debug_tools_disabled(self):
+        self.settings_patch.stop()
+        with patch.multiple(self.server.settings, logDirPath=self.temp.name, debugTools=False):
+            with self.server.app.test_client() as client:
+                response = client.get("/debug/logs")
+
+        self.assertEqual(response.status_code, 404)
+
+
+class ResetStreamSourceFetchTests(unittest.TestCase):
+    def setUp(self):
+        import server as server_refactor
+        from application.use_cases.reset_stream_source_fetch_use_case import ResetStreamSourceFetchUseCase
+
+        self.server = server_refactor
+        self.stream_sources = StreamSourceRepositoryStub()
+        source = StreamSource(name="Channel", id="ss-1")
+        source.lastFetchedIds = ["v1", "v2"]
+        source.lastFetched = datetime(2026, 1, 1)
+        self.stream_sources.stream_sources["ss-1"] = source
+        self.source = source
+        self.use_case = ResetStreamSourceFetchUseCase(self.stream_sources)
+        patcher = patch.multiple(
+            server_refactor,
+            getStreamSourceDetailsUseCase=GetStreamSourceDetailsUseCase(self.stream_sources),
+            resetStreamSourceFetchUseCase=self.use_case,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        settings_patcher = patch.object(server_refactor.settings, "debugTools", True)
+        settings_patcher.start()
+        self.addCleanup(settings_patcher.stop)
+        csrf_patcher = patch.dict(server_refactor.app.config, {"WTF_CSRF_ENABLED": False})
+        csrf_patcher.start()
+        self.addCleanup(csrf_patcher.stop)
+
+    def test_use_case_clears_only_fetched_ids(self):
+        result = self.use_case.execute("ss-1")
+
+        self.assertEqual(result.lastFetchedIds, [])
+        self.assertEqual(result.lastFetched, datetime(2026, 1, 1))
+        self.assertIs(self.stream_sources.saved[-1], result)
+
+    def test_use_case_missing_source_raises(self):
+        with self.assertRaisesRegex(StreamSourceError, "ss-missing"):
+            self.use_case.execute("ss-missing")
+
+    def test_reset_route_clears_ids_and_redirects_to_details(self):
+        with self.server.app.test_client() as client:
+            response = client.post("/debug/streamSources/ss-1/reset")
+
+        self.assertEqual(response.status_code, 303)
+        self.assertTrue(response.headers["Location"].endswith("/streamSources/ss-1"))
+        self.assertEqual(self.source.lastFetchedIds, [])
+
+    def test_reset_route_is_hidden_when_debug_tools_disabled(self):
+        with patch.object(self.server.settings, "debugTools", False):
+            with self.server.app.test_client() as client:
+                response = client.post("/debug/streamSources/ss-1/reset")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.source.lastFetchedIds, ["v1", "v2"])
+
+    def test_reset_route_missing_source_returns_404(self):
+        with self.server.app.test_client() as client:
+            response = client.post("/debug/streamSources/ss-missing/reset")
+
+        self.assertEqual(response.status_code, 404)
+
+
+class DryRunStreamSourceFetchTests(unittest.TestCase):
+    def setUp(self):
+        self.playlists = PlaylistRepositoryStub()
+        self.queue_streams = QueueStreamRepositoryStub()
+        self.sources = StreamSourceRepositoryStub()
+        self.feed = ChannelFeedStub()
+        self.odysee_feed = OdyseeFeedStub()
+        self.downloads = StreamDownloadStub()
+
+    def build_dry_run(self):
+        from application.use_cases.dry_run_stream_source_fetch_use_case import DryRunStreamSourceFetchUseCase
+
+        fetch = FetchPlaylistFromSourcesUseCase(
+            self.playlists, self.queue_streams, self.sources, self.feed, self.odysee_feed, self.downloads,
+        )
+        return DryRunStreamSourceFetchUseCase(self.sources, fetch)
+
+    def add_source(self, source_id, uri="https://www.youtube.com/@channel", **overrides):
+        options = {
+            "name": f"Source {source_id}",
+            "uri": uri,
+            "isWeb": True,
+            "streamSourceTypeId": StreamSourceType.YOUTUBE.value,
+            "enableFetch": True,
+            "id": source_id,
+        }
+        options.update(overrides)
+        source = StreamSource(**options)
+        self.sources.stream_sources[source_id] = source
+        return source
+
+    def add_playlist(self, source_ids):
+        playlist = Playlist(name="Dry", streamIds=[], streamSourceIds=list(source_ids), id="playlist-dry")
+        self.playlists.playlists[playlist.id] = playlist
+        return playlist
+
+    def test_lists_new_streams_and_saves_nothing(self):
+        source = self.add_source("source-1", lastFetchedIds=["v1"])
+        self.feed.results[source.uri] = {"channel_id": "UC1", "entries": [feed_entry("v3"), feed_entry("v2"), feed_entry("v1")]}
+        playlist = self.add_playlist([source.id])
+
+        result = self.build_dry_run().execute(source.id, batch_size=10)
+
+        self.assertEqual([stream.remoteId for stream in result], ["v2", "v3"])
+        self.assertEqual(source.lastFetchedIds, ["v1"])
+        self.assertEqual(self.sources.saved, [])
+        self.assertEqual(self.queue_streams.saved, [])
+        self.assertEqual(playlist.streamIds, [])
+
+    def test_rejects_missing_and_non_web_sources(self):
+        local = self.add_source("local", isWeb=False)
+
+        with self.assertRaisesRegex(StreamSourceError, "missing"):
+            self.build_dry_run().execute("missing", batch_size=10)
+        with self.assertRaisesRegex(StreamSourceError, "not a supported web source"):
+            self.build_dry_run().execute(local.id, batch_size=10)
+
+    def test_route_renders_candidates_without_saving_and_is_hidden_when_disabled(self):
+        import server as server_refactor
+
+        source = self.add_source("source-1")
+        self.feed.results[source.uri] = {"channel_id": "UC1", "entries": [feed_entry("v1")]}
+        patcher = patch.multiple(server_refactor, dryRunStreamSourceFetchUseCase=self.build_dry_run())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        csrf_patcher = patch.dict(server_refactor.app.config, {"WTF_CSRF_ENABLED": False})
+        csrf_patcher.start()
+        self.addCleanup(csrf_patcher.stop)
+
+        with patch.object(server_refactor.settings, "debugTools", True):
+            with server_refactor.app.test_client() as client:
+                response = client.post(f"/debug/streamSources/{source.id}/dry-run")
+        with patch.object(server_refactor.settings, "debugTools", False):
+            with server_refactor.app.test_client() as client:
+                hidden = client.post(f"/debug/streamSources/{source.id}/dry-run")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Title v1", response.data)
+        self.assertEqual(self.sources.saved, [])
+        self.assertEqual(hidden.status_code, 404)
+
+
+class ProbeStreamUrlUseCaseTests(unittest.TestCase):
+    def test_probes_youtube_urls_and_rejects_other_hosts_without_calling_provider(self):
+        from application.use_cases.probe_stream_url_use_case import ProbeStreamUrlUseCase
+
+        class ProbeProviderStub(StreamDownloadProvider):
+            def __init__(self):
+                self.probed = []
+
+            def validate_options(self, audio_only: bool = False) -> None:
+                pass
+
+            def download_stream(self, uri, playlist_name, audio_only=False, metadata=None):
+                raise AssertionError("probe must not download")
+
+            def probe_metadata(self, uri):
+                self.probed.append(uri)
+                return {"id": "abc", "title": "Video"}
+
+        provider = ProbeProviderStub()
+        use_case = ProbeStreamUrlUseCase(provider)
+
+        self.assertEqual(use_case.execute("https://youtu.be/abc")["title"], "Video")
+        self.assertEqual(use_case.execute("https://www.youtube.com/watch?v=abc")["id"], "abc")
+        with self.assertRaises(ValueError):
+            use_case.execute("https://rumble.com/v123-video.html")
+        with self.assertRaises(ValueError):
+            use_case.execute("https://youtube.com.evil.example/watch?v=abc")
+
+        self.assertEqual(provider.probed, ["https://youtu.be/abc", "https://www.youtube.com/watch?v=abc"])
+
+
+class YtDlpProbeMetadataTests(unittest.TestCase):
+    def test_probe_skips_download_and_returns_summary_fields(self):
+        class FakeYoutubeDL:
+            options = None
+
+            def __init__(self, options):
+                FakeYoutubeDL.options = dict(options)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                return False
+
+            def extract_info(self, uri, download):
+                self.download = download
+                return {"id": "vid-1", "title": "Video", "channel": "Chan", "duration": 61, "formats": []}
+
+        with patch("infrastructure.providers.ytdlp_stream_download_provider.yt_dlp.YoutubeDL", FakeYoutubeDL):
+            result = YtDlpStreamDownloadProvider().probe_metadata("https://youtube.com/watch?v=vid-1")
+
+        self.assertTrue(FakeYoutubeDL.options["skip_download"])
+        self.assertEqual(result, {"id": "vid-1", "title": "Video", "uploader": "Chan", "duration": 61})
+
+
+class DebugProbeRouteTests(unittest.TestCase):
+    def setUp(self):
+        import server as server_refactor
+
+        self.server = server_refactor
+        settings_patch = patch.object(server_refactor.settings, "debugTools", True)
+        settings_patch.start()
+        self.addCleanup(settings_patch.stop)
+
+    def test_probe_route_is_hidden_when_debug_tools_disabled(self):
+        with patch.object(self.server.settings, "debugTools", False):
+            with self.server.app.test_client() as client:
+                response = client.get("/debug/probe?url=https://youtu.be/abc")
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_probe_route_flashes_error_for_non_youtube_url_without_probing(self):
+        from application.use_cases.probe_stream_url_use_case import ProbeStreamUrlUseCase
+
+        class NoProbeProvider(StreamDownloadProvider):
+            def validate_options(self, audio_only: bool = False) -> None:
+                pass
+
+            def download_stream(self, uri, playlist_name, audio_only=False, metadata=None):
+                raise AssertionError("download must not run")
+
+            def probe_metadata(self, uri):
+                raise AssertionError("non-YouTube URLs must be rejected before probing")
+
+        use_case = ProbeStreamUrlUseCase(NoProbeProvider())
+        with patch.multiple(self.server, probeStreamUrlUseCase=use_case):
+            with self.server.app.test_client() as client:
+                response = client.get("/debug/probe?url=https://rumble.com/v1.html")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"The probe accepts YouTube URLs only.", response.data)
+
+
+class DebugTasksRouteTests(unittest.TestCase):
+    def setUp(self):
+        import server as server_refactor
+
+        self.server = server_refactor
+        settings_patch = patch.object(server_refactor.settings, "debugTools", True)
+        settings_patch.start()
+        self.addCleanup(settings_patch.stop)
+
+    def test_tasks_route_is_hidden_when_debug_tools_disabled(self):
+        with patch.object(self.server.settings, "debugTools", False):
+            with self.server.app.test_client() as client:
+                response = client.get("/debug/tasks")
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_tasks_route_lists_in_memory_tasks(self):
+        taskId = "debug-task-test"
+        with self.server.fetchTasksLock:
+            self.server.fetchTasks[taskId] = {
+                "playlistId": "pl-1",
+                "status": "running",
+                "resultCount": None,
+                "error": None,
+                "finishedAt": None,
+            }
+        self.addCleanup(lambda: self.server.fetchTasks.pop(taskId, None))
+
+        with self.server.app.test_client() as client:
+            response = client.get("/debug/tasks")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(taskId.encode(), response.data)
+        self.assertIn(b"running", response.data)
+
+
 if __name__ == "__main__":
     unittest.main()

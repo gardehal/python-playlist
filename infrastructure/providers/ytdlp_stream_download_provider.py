@@ -60,11 +60,7 @@ class YtDlpStreamDownloadProvider(StreamDownloadProvider):
                 "preferredquality": "192",
             }]
 
-        host = urlparse(uri).hostname or ""
-        if host == "youtube.com" or host.endswith(".youtube.com") or host == "youtu.be":
-            node_path = shutil.which("node")
-            if node_path:
-                options["js_runtimes"] = {"node": {"path": node_path}}
+        self._add_js_runtime(options, uri)
 
         with yt_dlp.YoutubeDL(options) as downloader:
             extracted_metadata = downloader.extract_info(uri, download=False)
@@ -119,6 +115,32 @@ class YtDlpStreamDownloadProvider(StreamDownloadProvider):
         if audio_only and metadata:
             self._write_mp3_metadata(path, metadata)
         return path
+
+    def probe_metadata(self, uri: str) -> dict:
+        options = {
+            "noplaylist": True,
+            "quiet": True,
+            "no_warnings": True,
+            "skip_download": True,
+        }
+        self._add_js_runtime(options, uri)
+
+        with yt_dlp.YoutubeDL(options) as downloader:
+            info = downloader.extract_info(uri, download=False) or {}
+        return {
+            "id": info.get("id"),
+            "title": info.get("title"),
+            "uploader": info.get("uploader") or info.get("channel"),
+            "duration": info.get("duration"),
+        }
+
+    @staticmethod
+    def _add_js_runtime(options: dict, uri: str) -> None:
+        host = urlparse(uri).hostname or ""
+        if host == "youtube.com" or host.endswith(".youtube.com") or host == "youtu.be":
+            node_path = shutil.which("node")
+            if node_path:
+                options["js_runtimes"] = {"node": {"path": node_path}}
 
     @staticmethod
     def _write_mp3_metadata(path: str, metadata: AudioDownloadMetadata) -> None:

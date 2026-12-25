@@ -8,6 +8,7 @@ load_dotenv()
 
 class Settings():
     debug: bool = None
+    debugTools: bool = None
     localStoragePath: str = None
     logWatched: str = None
     downloadWebStreams: bool = None
@@ -28,6 +29,7 @@ class Settings():
             printS("Created a setting file, ", envFilePath, ", you may want to update some of the settings for security purposes according to the installation guide in README.md.\n\n", color = BashColor.OKGREEN)
 
         self.debug = os.environ.get("DEBUG") == "True"
+        self.debugTools = os.environ.get("DEBUG_TOOLS") == "True"
         self.localStoragePath = os.environ.get("LOCAL_STORAGE_PATH")
         self.logWatched = os.environ.get("LOG_WATCHED") == "True"
         self.downloadWebStreams = os.environ.get("DOWNLOAD_WEB_STREAMS") == "True"
@@ -49,6 +51,7 @@ class Settings():
         """
 
         return joinAsString("DEBUG: ", self.debug,
+               "\n", "DEBUG_TOOLS: ", self.debugTools,
                "\n", "LOCAL_STORAGE_PATH: ", self.localStoragePath,
                "\n", "LOG_WATCHED: ", self.logWatched,
                "\n", "DOWNLOAD_WEB_STREAMS: ", self.downloadWebStreams,
@@ -70,6 +73,7 @@ class Settings():
         """
 
         names = ["DEBUG",
+            "DEBUG_TOOLS",
             "LOCAL_STORAGE_PATH", 
             "LOG_WATCHED", 
             "DOWNLOAD_WEB_STREAMS", 
@@ -82,6 +86,7 @@ class Settings():
             "INPUT_DATETIME_FORMAT", 
             "DEFAULT_PLAYLIST_ID"]
         settings = [self.debug,
+            self.debugTools,
             self.localStoragePath,
             self.logWatched,
             self.downloadWebStreams,

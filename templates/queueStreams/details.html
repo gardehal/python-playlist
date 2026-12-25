@@ -5,6 +5,15 @@
     
     <p>Added: {{ queueStream.added }}</p>
 
+    {% if debugTools %}
+        <div class="debug-tools">
+            <p>Debug tools</p>
+            <div class="row">
+                <a class="btn" href="{{ url_for("debugRecord", kind="queueStream", id=queueStream.id) }}">Record JSON</a>
+            </div>
+        </div>
+    {% endif %}
+
     <div class="row">
         <a class="btn" href="{{ queueStream.uri }}" target="_blank">Open URI</a>
         {% if queueStream.streamSourceId %}

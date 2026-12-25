@@ -18,6 +18,17 @@
             <button class="btn" type="submit">Play from</button>
         </form>
     </div>
+    {% if debugTools %}
+        <div class="debug-tools">
+            <p>Debug tools</p>
+            <div class="row">
+                <a class="btn" href="{{ url_for("debugRecord", kind="playlist", id=playlist.id) }}">Record JSON</a>
+                <a class="btn" href="{{ url_for("debugLogs") }}">App log</a>
+                <a class="btn" href="{{ url_for("debugProbe") }}">Probe URL</a>
+                <a class="btn" href="{{ url_for("debugTasks") }}">Task inspector</a>
+            </div>
+        </div>
+    {% endif %}
     <div class="row">
         <a class="btn" href="{{ url_for("playlistsDetails", id=playlist.id) }}">Reload</a>
         <button class="btn content-sized-button" id="fetch-playlist" type="button"
@@ -34,7 +45,7 @@
         <a class="btn" href="{{ url_for("playlistsEdit", id=playlist.id) }}">Edit</a>
         <a class="btn" href="{{ url_for("playlistsDelete", id=playlist.id) }}">Delete</a>
     </div>
-    
+
     {% if playlist.deleted %}
         <div class="row">
             <p>Soft deleted: {{ playlist.deleted }}</p>

@@ -27,6 +27,9 @@ It should not be used as a log of every session or minor change. Entries should 
 ### Legacy Service
 - [2026-12-24] `services/LegacyService.py` stays for now. It is a manual run-once tool to repair data the author broke earlier in the repo, not a live code path. Its `refactor*` functions and the `print(line)` dump are kept on purpose; do not delete them as dead code.
 
+### Layout
+- [2026-12-24] Bootstrap's `.row` has a -0.75rem side margin and gives direct children `width: 100%`. This app uses `.row` without a `.container`, so content rows shift left and wrapped buttons stack. Flex items ignore `display: inline`, so style their children directly. `static/css/style.css` sets `.row` to `margin: 0` and keeps `#navbar` at the old offset.
+
 ### Source Metadata
 - [2026-11-07] Odysee RSS exposes per-video thumbnails via `itunes:image[href]`; store the URL at fetch time.
 - [2026-11-07] CLI `-add` omits `isWeb` and `remoteId`; infer both from YouTube URIs so manual

@@ -7,6 +7,23 @@
     <p>LastFetched: {{ streamSource.lastFetched }}</p>
     <p>Added: {{ streamSource.added }}</p>
     
+    {% if debugTools %}
+        <div class="debug-tools">
+            <p>Debug tools</p>
+            <div class="row">
+                <a class="btn" href="{{ url_for("debugRecord", kind="streamSource", id=streamSource.id) }}">Record JSON</a>
+                <form method="post" action="{{ url_for("debugResetStreamSource", id=streamSource.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn" type="submit">Reset fetched IDs</button>
+                </form>
+                <form method="post" action="{{ url_for("debugDryRunStreamSource", id=streamSource.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn" type="submit">Dry run fetch</button>
+                </form>
+            </div>
+        </div>
+    {% endif %}
+
     <div class="row">
         {% if streamSource.isWeb %}
             <a class="btn" href="{{ streamSource.uri }}" target="_blank">Open URI</a>
@@ -14,7 +31,7 @@
         <a class="btn" href="{{ url_for("streamSourcesEdit", id=streamSource.id) }}">Edit</a>
         <a class="btn" href="{{ url_for("streamSourcesDelete", id=streamSource.id) }}">Delete</a>
     </div>
-    
+
     {% if streamSource.deleted %}
         <div class="row">
             <p>Soft deleted: {{ streamSource.deleted }}</p>

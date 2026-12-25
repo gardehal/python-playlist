@@ -1,0 +1,17 @@
+{% extends "layout.html" %}
+{% block title %}Task inspector{% endblock %}
+{% block content %}
+    <h1>Task inspector</h1>
+    <p>Fetch and download tasks held in memory. Read-only, and finished tasks are dropped after a few minutes.</p>
+    {% if tasks %}
+        {% for task in tasks %}
+            <table>
+                {% for key, value in task.items() %}
+                    <tr><th>{{ key }}</th><td>{{ value if value is not none else "-" }}</td></tr>
+                {% endfor %}
+            </table>
+        {% endfor %}
+    {% else %}
+        <p>No tasks in memory.</p>
+    {% endif %}
+{% endblock %}

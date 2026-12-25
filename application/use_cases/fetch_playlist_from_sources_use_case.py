@@ -64,10 +64,7 @@ class FetchPlaylistFromSourcesUseCase:
                 continue
 
             try:
-                if source.streamSourceTypeId == StreamSourceType.YOUTUBE.value:
-                    fetched = self._fetch_youtube(source, batch_size, take_new_only)
-                else:
-                    fetched = self._fetch_odysee(source, batch_size, take_new_only)
+                fetched = self.fetch_candidates(source, batch_size, take_new_only)
             except Exception as e:
                 logger.error("Fetching from %s failed: %s", source.name, e)
                 continue
@@ -85,6 +82,14 @@ class FetchPlaylistFromSourcesUseCase:
                 self._download_all(source, added)
 
         return new_streams
+
+    def fetch_candidates(self, source: StreamSource, batch_size: int, take_new_only: bool) -> List[QueueStream]:
+        """Returns the new QueueStreams for one web source without saving anything."""
+        if source.streamSourceTypeId == StreamSourceType.YOUTUBE.value:
+            return self._fetch_youtube(source, batch_size, take_new_only)
+        if source.streamSourceTypeId == StreamSourceType.ODYSEE.value:
+            return self._fetch_odysee(source, batch_size, take_new_only)
+        raise ValueError(f"StreamSource \"{source.name}\" has no web fetch for type {source.streamSourceTypeId}.")
 
     def _fetch_youtube(self, source: StreamSource, batch_size: int, take_new_only: bool) -> List[QueueStream]:
         result = self._youtube_channel_feed_provider.fetch_channel(source.uri, batch_size)

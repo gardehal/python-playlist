@@ -1,0 +1,16 @@
+{% extends "layout.html" %}
+{% block title %}Dry run fetch{% endblock %}
+{% block content %}
+    <h1>Dry run fetch</h1>
+    <p>Nothing was saved. These streams would be added by a fetch.</p>
+    <p><a class="btn" href="{{ url_for("streamSourcesDetails", id=streamSourceId) }}">Back to source</a></p>
+    {% if candidates %}
+        <ul>
+        {% for stream in candidates %}
+            <li><a href="{{ stream.uri }}" target="_blank">{{ stream.name }}</a> ({{ stream.remoteId }})</li>
+        {% endfor %}
+        </ul>
+    {% else %}
+        <p>No new streams.</p>
+    {% endif %}
+{% endblock %}

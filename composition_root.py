@@ -28,6 +28,9 @@ from application.use_cases.toggle_queue_stream_watched_use_case import ToggleQue
 from application.use_cases.update_playlist_use_case import UpdatePlaylistUseCase
 from application.use_cases.update_queue_stream_use_case import UpdateQueueStreamUseCase
 from application.use_cases.update_stream_source_use_case import UpdateStreamSourceUseCase
+from application.use_cases.reset_stream_source_fetch_use_case import ResetStreamSourceFetchUseCase
+from application.use_cases.dry_run_stream_source_fetch_use_case import DryRunStreamSourceFetchUseCase
+from application.use_cases.probe_stream_url_use_case import ProbeStreamUrlUseCase
 from infrastructure.providers.fetch_playlist_from_sources_adapter import FetchPlaylistFromSourcesAdapter
 from infrastructure.providers.odysee_rss_feed_provider import OdyseeRssFeedProvider
 from infrastructure.providers.legacy_fetch_service_adapter import LegacyFetchServiceAdapter
@@ -134,3 +137,9 @@ class CompositionRoot:
         self.update_playlist = UpdatePlaylistUseCase(self.playlist_repository)
         self.update_queue_stream = UpdateQueueStreamUseCase(self.queue_stream_repository)
         self.update_stream_source = UpdateStreamSourceUseCase(self.stream_source_repository)
+        self.reset_stream_source_fetch = ResetStreamSourceFetchUseCase(self.stream_source_repository)
+        self.dry_run_stream_source_fetch = DryRunStreamSourceFetchUseCase(
+            self.stream_source_repository,
+            self.fetch_playlist_from_sources,
+        )
+        self.probe_stream_url = ProbeStreamUrlUseCase(self.stream_download_provider)

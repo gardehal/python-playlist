@@ -1,0 +1,11 @@
+{% extends "layout.html" %}
+{% block title %}App log{% endblock %}
+{% block content %}
+    <h1>App log: {{ filename }}</h1>
+    <p>Read-only view of the last {{ lineCount }} lines of today's log.</p>
+    {% if content is none %}
+        <p>No log file for today.</p>
+    {% else %}
+        <pre>{{ content }}</pre>
+    {% endif %}
+{% endblock %}

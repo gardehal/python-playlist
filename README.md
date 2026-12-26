@@ -28,6 +28,8 @@ Program for queueing and playing videos from list or from sources like channels 
 
 ## Help
 
+> The CLI is being sunset. The web UI is the main interface, and the CLI will be reduced to a minimal set (fetch, play, list data). Commands for adding, exporting, resetting, deleting and purging are being removed in stages. See the [CLI sunset plan](docs/plans/2026-12-26-0707-cli-sunset.md).
+
 - All commands can be seen by entering the command "-help".
 - Web UI: run `python server.py`, then open `http://localhost:8888`. The server listens on all interfaces (`0.0.0.0:8888`), so other devices on your network can reach it at `http://<your-ip>:8888`.
 - Sources currently supported for fetch: YouTube and Odysee (channels).
@@ -114,39 +116,31 @@ Program for queueing and playing videos from list or from sources like channels 
 
 ## TODO
 
-### Has Plans
+### Planned
 
-- [Dynamic playlist fetch updates, toasts and page reload](docs/plans/2026-11-07-0755-dynamic-playlist-fetch-updates.md)
 - [Readable stream source IDs](docs/plans/2026-12-22-1152-readable-stream-source-ids.md): `<source>_<channel>_<short-hex>` instead of GUIDs
-- [Real logging](docs/plans/2026-12-22-1148-logging.md) to replace `printS` and `printD`
 - [Background playback, stream length and upload time](docs/plans/2026-12-22-1248-playback-length-upload-time.md)
+- [Fetch sources upgrade](docs/plans/2026-12-23-0328-fetch-sources-upgrade.md): detect web URLs and local directories, use titles for names
+- [CLI sunset](docs/plans/2026-12-26-0707-cli-sunset.md): stage 1 removes add, export, reset and unwatch; stage 2 removes delete, purge and other mutators
+- [General bug roundup](docs/plans/2026-12-26-0900-bug-roundup.md): members-only check, restore on deleted items, `BROWSE_NAME` spelling, watched log not writing
 
 ### Needs Plans
 
-**Bugs**
-- members only / premium content: `premiumSubscriber: False` sources still receive members-only videos. The legacy check in `services/FetchService.py` is inverted, and it's unverified whether yt-dlp flat listings set `is_members_only`
-- restore/add source, have to check on deleted
-- BROWSE_NAME misspelled
-- watched log (`LOG_WATCHED`, `WATCHED_LOG_FILEPATH`) does not write. Not caused by the logging plan; it has been broken since February 2026
-
 **Sources and fetch**
-- more fetch sources (Twitter/X, Instagram, Rumble, local directory, Facebook): see [research](docs/research/2026-12-22-1437-fetch-sources-research.md). Rumble 403 is deferred; no login or cookies, as the app is accountless
+- more fetch sources (Twitter/X, Instagram, Rumble, Facebook): see [research](docs/research/2026-12-22-1437-fetch-sources-research.md). Rumble 403 is deferred; no login or cookies, as the app is accountless
 
 **CLI**
-- with argumentor, can still use i0 (castFunc)? if not, rewrite docs and remove functions that expect/use this
+- with argumentor, can still use i0 (castFunc)? if not, rewrite docs and remove functions that expect/use this. May overlap with the [CLI sunset](docs/plans/2026-12-26-0707-cli-sunset.md)
 
 **Testing**
 - end-to-end web workflow tests against temp JSON storage (route → use case → real repositories → reload). Needs a plan; see [test gaps](docs/plans/2026-12-23-0348-dead-code-test-gaps-bug-fixes.md) notes for what is not covered yet
 
 **Web UI**
-- simple graphics interface, preferably in browser
-  - maybe create/edit form stuff can be put in helper methods in the form class itself, removing clutter from server.py
-  - implement all button functionality
-  - editing playlist, get option to remove steams and sources, reorder, same with other list elements in streamsource
-  - more links around, can be useful to open streamsource or queuestream details from play for example, for editing or changing url if some problem?
-  - uniform layouts (confirms, modals, any popups etc)
-  - new fields:
-    - pfp for stream source
+- maybe create/edit form stuff can be put in helper methods in the form class itself, removing clutter from server.py
+- implement all button functionality
+- editing playlist, get option to remove steams and sources, reorder, same with other list elements in streamsource
+- more links around, can be useful to open streamsource or queuestream details from play for example, for editing or changing url if some problem?
+- uniform layouts (confirms, modals, any popups etc)
 
 **Auditing and metadata**
 - implement where most create/deletes are done, fetches, startups

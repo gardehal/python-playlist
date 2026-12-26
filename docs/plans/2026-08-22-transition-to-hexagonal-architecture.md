@@ -49,10 +49,10 @@ Business logic, Flask routes, CLI controllers, and data access began in a tightl
 - [ ] Deferred (2026-12-23, user): end-to-end CLI/web workflow tests against temporary JSON storage. Moved to its own plan (README Needs Plans > Testing).
 - [ ] Deferred (2026-12-23, user): fetch/source and download edge cases not yet exercised by hand (duplicates, Rumble/directory skip, broken source). Code-level parity is covered by tests. Live YouTube (`/user/` and `/channel/` URLs) and Odysee fetches were confirmed manually on 2026-12-23.
 - [x] Finish the active Flask route matrix for missing records, validation, async failures, and templates. `WebMissingRecordRouteTests` covers missing records across playlists, queue streams, stream sources, toggle, play, prune, download, task status, addToPlaylist, purge and soft-deleted pages. `/streamSources/<id>` with a missing record now flashes "was not found" and returns the index (200), matching `playlistsDetails`.
-- [ ] Deferred (2026-12-23, user): case-sensitive launch check and rollback rehearsal. The rollback path is documented in `composition_root.py` and in the Results below.
+- [x] Deferred (2026-12-23, user), done (2026-12-26, user confirmed): case-sensitive launch check and rollback rehearsal. The rollback path is documented in `composition_root.py` and in the Results below.
 - [x] Switch the refactored entrypoints into `server.py` and `Main.py`; the user retained the old versions.
 - [x] Run the available test suite and compile the active server plus changed tests; the latest recorded run passed 112 tests.
-- [ ] Deferred (2026-12-23, user): post-swap CLI verification against temporary storage and launch/rollback readiness. Follows the CLI and rollback items above.
+- [x] Deferred (2026-12-23, user), done (2026-12-26, user confirmed): post-swap CLI verification against temporary storage and launch/rollback readiness. Follows the CLI and rollback items above.
 - [x] Implement `CompositionRoot` and use it to wire repositories, `YoutubeProvider`, and use cases in `server.py` (then `server_refactor.py`).
 
 ## Legacy Todos

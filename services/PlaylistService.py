@@ -1,3 +1,4 @@
+import logging
 import os
 from typing import List
 
@@ -12,7 +13,7 @@ from grdUtil.DateTimeUtil import getDateTime, getDateTimeAsNumber
 from grdUtil.InputUtil import sanitize
 from grdUtil.LogLevel import LogLevel
 from grdUtil.LogUtil import LogUtil
-from grdUtil.PrintUtil import printD, printS
+from grdUtil.PrintUtil import printS
 from grdUtil.StrUtil import maxLen
 from grdUtil.FileUtil import makeFiles
 from datetime import timedelta
@@ -24,6 +25,7 @@ from services.QueueStreamService import QueueStreamService
 from services.StreamSourceService import StreamSourceService
 from Settings import Settings
 
+logger = logging.getLogger(__name__)
 T = Playlist
 
 class PlaylistService(BaseService[T]):
@@ -184,7 +186,7 @@ class PlaylistService(BaseService[T]):
 
         ListLength = len(playlist.streamIds)
         if(fromIndex == toIndex):
-            printD("Index from and to were the same. No update needed.", color=BashColor.OKGREEN, debug = self.settings.debug)
+            logger.debug("Index from and to were the same. No update needed.")
             return True
         if(fromIndex < 0 or fromIndex >= ListLength):
             printS("Index to move from (", fromIndex, ") was out or range.", color=BashColor.WARNING)
@@ -334,7 +336,7 @@ class PlaylistService(BaseService[T]):
         for id in playlist.streamIds:
             stream = self.queueStreamService.get(id, includeSoftDeleted)
             if(stream == None):
-                printS("A QueueStream with ID: ", id, " was Listed in Playlist \"", playlist.name, "\", but was not found in the database. Consider removing it by running the purge command.", color = BashColor.WARNING)
+                logger.warning("A QueueStream with ID: %s was Listed in Playlist \"%s\", but was not found in the database. Consider removing it by running the purge command.", id, playlist.name)
                 continue
             
             playlistStreams.append(stream)
@@ -361,7 +363,7 @@ class PlaylistService(BaseService[T]):
         for id in playlist.streamIds:
             stream = self.queueStreamService.get(id, includeSoftDeleted)
             if(stream == None):
-                printS("A QueueStream with ID: ", id, " was Listed in Playlist \"", playlist.name, "\", but was not found in the database. Consider removing it by running the purge command.", color = BashColor.WARNING)
+                logger.warning("A QueueStream with ID: %s was Listed in Playlist \"%s\", but was not found in the database. Consider removing it by running the purge command.", id, playlist.name)
                 continue
             
             if(stream.watched == None):
@@ -389,7 +391,7 @@ class PlaylistService(BaseService[T]):
         for id in playlist.streamSourceIds:
             source = self.streamSourceService.get(id, includeSoftDeleted)
             if(source == None):
-                printS("A StreamSource with ID: ", id, " was Listed in Playlist \"", playlist.name, "\", but was not found in the database. Consider removing it by running the purge command.", color = BashColor.WARNING)
+                logger.warning("A StreamSource with ID: %s was Listed in Playlist \"%s\", but was not found in the database. Consider removing it by running the purge command.", id, playlist.name)
                 continue
             
             if(getFetchEnabledOnly and not source.enableFetch):

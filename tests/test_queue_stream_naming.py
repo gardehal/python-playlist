@@ -16,6 +16,10 @@ from ports.stream_download_provider import AudioDownloadMetadata
 from infrastructure.providers.youtube_provider import YoutubeProvider
 from infrastructure.providers.ytdlp_stream_download_provider import YtDlpStreamDownloadProvider
 
+# Tests import server, which configures logging from the environment: no log file, errors only.
+os.environ["LOG_DIR_PATH"] = ""
+os.environ["LOG_LEVEL"] = "ERROR"
+
 
 class QueueStreamNamingTests(unittest.TestCase):
     def test_blank_web_name_uses_provider_metadata(self):

@@ -1,3 +1,4 @@
+import logging
 from typing import NamedTuple
 from urllib.parse import urlparse
 
@@ -5,6 +6,8 @@ from exceptions.domain_exceptions import PlaylistNotFoundError
 from ports.playlist_repository import PlaylistRepository
 from ports.queue_stream_repository import QueueStreamRepository
 from ports.stream_download_provider import AudioDownloadMetadata, StreamDownloadProvider
+
+logger = logging.getLogger(__name__)
 
 
 class DownloadPlaylistResult(NamedTuple):
@@ -112,6 +115,7 @@ class DownloadPlaylistUseCase:
                     metadata=audio_metadata,
                 )
             except Exception as error:
+                logger.warning("Download of stream %s (%s) failed: %s", stream.id, stream.name or stream.uri, error)
                 failed_count += 1
                 failed_streams.append({
                     "streamId": stream.id,
@@ -123,6 +127,11 @@ class DownloadPlaylistUseCase:
             if result:
                 downloaded_count += 1
             else:
+                logger.warning("Download of stream %s (%s) returned no file.", stream.id, stream.name or stream.uri)
                 failed_count += 1
 
+        logger.info(
+            "Download of playlist %s finished: %d downloaded, %d skipped, %d failed.",
+            playlist.name, downloaded_count, skipped_count, failed_count,
+        )
         return DownloadPlaylistResult(downloaded_count, skipped_count, failed_count, tuple(failed_streams))

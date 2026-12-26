@@ -2,6 +2,7 @@ import random
 import re
 import subprocess
 import uuid
+import logging
 from copy import copy
 from typing import List
 from psutil import Popen
@@ -9,7 +10,7 @@ from psutil import Popen
 from grdUtil.BashColor import BashColor
 from grdUtil.DateTimeUtil import getDateTime
 from grdUtil.InputUtil import getIdsFromInput, isNumber, sanitize
-from grdUtil.PrintUtil import printD, printLists, printS, printStack
+from grdUtil.PrintUtil import printLists, printS, printStack
 
 from Commands import Commands
 from enums.StreamSourceType import StreamSourceType, StreamSourceTypeUtil
@@ -20,6 +21,8 @@ from services.PlaylistService import PlaylistService
 from services.QueueStreamService import QueueStreamService
 from services.StreamSourceService import StreamSourceService
 from Settings import Settings
+
+logger = logging.getLogger(__name__)
 
 
 class PlaybackService():
@@ -69,7 +72,7 @@ class PlaybackService():
 
         playlist = self.playlistService.get(playlistId)
         if(playlist == None):
-            printD("Playlist with ID ", playlistId, " was not found.", debug = self.settings.debug)
+            logger.warning("Playlist with ID %s was not found.", playlistId)
             return False
 
         if(len(playlist.streamIds) == 0):
@@ -80,7 +83,7 @@ class PlaybackService():
         rawStreams = self.playlistService.getStreamsByPlaylistId(playlist.id)
 
         if(len(rawStreams) == 0):
-            printS("Playlist \"", playlist.name, "\" has ", len(streams), " streams, but they could not be found in database (they may have been removed). Ending playback.")
+            logger.warning("Playlist \"%s\" has %s streams, but they could not be found in database (they may have been removed). Ending playback.", playlist.name, len(streams))
             return False
 
         streams = rawStreams[startIndex:]

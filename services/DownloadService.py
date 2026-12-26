@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import re
 import shutil
@@ -13,13 +14,12 @@ from bs4 import BeautifulSoup
 
 from grdException.ArgumentException import ArgumentException
 from grdException.NotImplementedException import NotImplementedException
-from grdUtil.BashColor import BashColor
 from grdUtil.DateTimeUtil import getDateTimeAsNumber
 from grdUtil.FileUtil import mkdir
-from grdUtil.InputUtil import BashColor, sanitize
-from grdUtil.PrintUtil import printD, printS
-
+from grdUtil.InputUtil import sanitize
 from Settings import Settings
+
+logger = logging.getLogger(__name__)
 
 
 class DownloadService():
@@ -79,7 +79,7 @@ class DownloadService():
             customNameSearch = nameRegex.search(customName)
             if(len(customNameSearch.groups()) > 0):
                 customNameMatch = customNameSearch.groups()[0]
-                printS("Using Regex: \"", nameRegex, "\" on name \"", customName, "\". Result: \"", customNameMatch, "\"", color = BashColor.OKGREEN)
+                logger.debug("Using Regex: \"%s\" on name \"%s\". Result: \"%s\"", nameRegex.pattern, customName, customNameMatch)
                 customName = customNameMatch
             else:
                 raise ArgumentException(f"The supplied Regex: \"{nameRegex}\" did not match anything in stream named \"{name}\". Could not determine desired name.")
@@ -149,13 +149,13 @@ class DownloadService():
             target_filename = os.path.basename(videoPath)
             ydl_opts['outtmpl'] = os.path.join(target_dir, target_filename)
 
-            printS("Downloading video from ", url)
+            logger.info("Downloading video from %s", url)
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 ydl.download([url])
             
             return videoPath
         except Exception as e:
-            printS("Failed download video: ", e, color = BashColor.FAIL)
+            logger.error("Failed download video from %s: %s", url, e)
             return None
 
     def downloadOdysee(self, url: str, directory: str = "odysee", fileExtension: str = "mp4", nameRegex: Pattern[str] = None, prefix: str = None) -> str:
@@ -179,39 +179,38 @@ class DownloadService():
         videoTitle = None
         fileUrl = None
         try:
-            printS("Fetching data for video ", url)
+            logger.info("Fetching data for video %s", url)
             br.open(url)
             html = br.response().read()
             document = BeautifulSoup(html, 'html.parser')
             scriptContent = document.find("script", { "type": "application/ld+json" })
             if(scriptContent == None):
-                printS("No content was found for URL \"", url, "\". Please check that the URL is correct.", color = BashColor.FAIL)
+                logger.error("No content was found for URL \"%s\". Please check that the URL is correct.", url)
                 return None
             
             jsonString = scriptContent.text.strip()
-            printD(jsonString, debug = (self.settings.debug and False))
-            printD("Reading JSON...", debug = self.settings.debug)
+            logger.debug("Reading JSON...")
             jsonData = json.loads(jsonString)
             videoTitle = parse("$.name").find(jsonData)[0].value
             fileUrl = parse("$.contentUrl").find(jsonData)[0].value
-            printD("File URL: ", fileUrl, debug = self.settings.debug)
+            logger.debug("File URL: %s", fileUrl)
         except Exception as e:
-            printS("Failed getting video: ", e, color = BashColor.FAIL)
+            logger.error("Failed getting video from %s: %s", url, e)
             return None
         
         if(fileUrl == None):
-            printS("Failed getting source video for ", url, color = BashColor.FAIL)
+            logger.error("Failed getting source video for %s", url)
             return None
         
         if(videoTitle == None):
             videoTitle = "unknown_video"
-            printS("Failed getting title, defaulting to ", videoTitle, color = BashColor.FAIL)
+            logger.warning("Failed getting title, defaulting to %s", videoTitle)
         
         videoPath = self.getVideoPath(directory, videoTitle, fileExtension, nameRegex, prefix)
         try:
             urllib.request.urlretrieve(fileUrl, videoPath) 
         except Exception as e:
-            printS("Failed download video: ", e, color = BashColor.FAIL)
+            logger.error("Failed download video from %s: %s", url, e)
             return None
 
         return videoPath

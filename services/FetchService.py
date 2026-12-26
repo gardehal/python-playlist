@@ -1,4 +1,5 @@
 import json
+import logging
 from datetime import datetime
 from typing import List
 from xml.dom.minidom import parseString
@@ -11,11 +12,9 @@ from jsonpath_ng import parse
 
 from grdException.ArgumentException import ArgumentException
 from grdException.DatabaseException import DatabaseException
-from grdUtil.BashColor import BashColor
 from grdUtil.DateTimeUtil import getDateTime, stringToDatetime
 from grdUtil.FileUtil import mkdir
 from grdUtil.InputUtil import sanitize
-from grdUtil.PrintUtil import printD, printS, printStack
 
 from enums.StreamSourceType import StreamSourceType
 from model.Playlist import Playlist
@@ -27,6 +26,8 @@ from services.PlaylistService import PlaylistService
 from services.QueueStreamService import QueueStreamService
 from services.StreamSourceService import StreamSourceService
 from Settings import Settings
+
+logger = logging.getLogger(__name__)
 
 class FetchService():
     downloadService = DownloadService()
@@ -63,7 +64,7 @@ class FetchService():
         for sourceId in playlist.streamSourceIds:
             source = self.streamSourceService.get(sourceId)
             if(not source):
-                printS("StreamSource with ID ", sourceId, " could not be found. Consider removing it using the purge or purgeplaylists commands.", color = BashColor.FAIL)
+                logger.error("StreamSource with ID %s could not be found. Consider removing it using the purge or purgeplaylists commands.", sourceId)
                 continue
             
             if(not source.enableFetch):
@@ -77,7 +78,7 @@ class FetchService():
                         # fetchedStreams = self.fetchYoutube(source, batchSize, _takeAfter, takeBefore, takeNewOnly)
                         
                         if(_takeAfter is not None or takeBefore is not None):
-                            printS("Arguments takeAfter and takeBefore are not supported by fetchYoutubeHtml, they will be ignored.", color = BashColor.WARNING)
+                            logger.warning("Arguments takeAfter and takeBefore are not supported by fetchYoutubeHtml, they will be ignored.")
                         
                         fetchedStreams = self.fetchYoutubeYdl(source, batchSize, takeNewOnly)
                         # fetchedStreams = self.fetchYoutubeHtml(source, batchSize, takeBefore, takeNewOnly)
@@ -86,12 +87,12 @@ class FetchService():
                     elif(source.streamSourceTypeId == StreamSourceType.RUMBLE.value):
                         fetchedStreams = self.fetchRumble(source, batchSize, _takeAfter, takeBefore, takeNewOnly)
                     else:
-                        printS("\t Source \"", source.name, "\" could not be fetched as it is not implemented for this source.", color = BashColor.WARNING)
+                        logger.warning("Source \"%s\" could not be fetched as it is not implemented for this source.", source.name)
                         continue
                 else:
                     fetchedStreams = self.fetchDirectory(source, batchSize, _takeAfter, takeBefore, takeNewOnly)
             except Exception as e:
-                printS("Fetching from ", source.name, " failed: ", str(e), color = BashColor.ERROR)
+                logger.error("Fetching from %s failed: %s", source.name, str(e))
                 continue
 
             if(len(fetchedStreams) > 0):
@@ -109,16 +110,18 @@ class FetchService():
                 newStreamsToAdd = fetchedStreams
                 newStreams += self.playlistService.addStreams(playlist.id, newStreamsToAdd)
                 for stream in newStreamsToAdd:
-                    printS("\tAdding \"", stream.name, "\".")
+                    logger.info("Adding \"%s\".", stream.name)
             else:
-                printS("Could not update StreamSource \"", source.name, "\" (ID: ", source.id, "), streams could not be added: \n", fetchedStreams, color = BashColor.WARNING)
+                logger.warning("Could not update StreamSource \"%s\" (ID: %s), streams could not be added: \n%s", source.name, source.id, fetchedStreams)
                 
             if(source.alwaysDownload):
-                printD("\tDownloading due to alwaysDownload flag on source...")
+                logger.debug("Downloading due to alwaysDownload flag on source...")
                 for fetchedStream in fetchedStreams[0]:
                     downloadPath = self.downloadService.download(fetchedStream.uri, source.name)
-                    printS("\tDownloaded due to alwaysDownload flag on source, path: ", downloadPath, color = BashColor.OKGREEN, doPrint = (downloadPath != None))
-                    printS("\tDownloaded due to alwaysDownload flag on source failed.", color = BashColor.FAIL, doPrint = (downloadPath == None))
+                    if(downloadPath != None):
+                        logger.info("Downloaded due to alwaysDownload flag on source, path: %s", downloadPath)
+                    else:
+                        logger.error("Downloaded due to alwaysDownload flag on source failed.")
 
         if(len(newStreams) > 0):
             return newStreams
@@ -176,7 +179,7 @@ class FetchService():
         if(not streamSource):
             raise ArgumentException("fetchYoutubeYdl - streamSource was None.")
         
-        printS(f"Fetching videos from {streamSource.name}...")
+        logger.info("Fetching videos from %s...", streamSource.name)
         
         ydlOptions = {
             "quiet": True,
@@ -198,7 +201,7 @@ class FetchService():
             
         entries = info.get("entries", [])
         if(len(entries) == 0):
-            printS(f"Channel {streamSource.name} has no videos.", color = BashColor.FAIL)
+            logger.warning("Channel %s has no videos.", streamSource.name)
             return []
             
         newStreams = []
@@ -215,12 +218,12 @@ class FetchService():
             
             sanitizedTitle = sanitize(title)
             if(not streamSource.premiumSubscriber and item.get("is_members_only") is True):
-                printS(f"{sanitizedTitle} is members only, {streamSource.name} premiumSubscriber is false, skipped fetch.", color = BashColor.WARNING)
+                logger.warning("%s is members only, %s premiumSubscriber is false, skipped fetch.", sanitizedTitle, streamSource.name)
                 continue
                 
             if(takeNewOnly and remoteId in streamSource.lastFetchedIds):
-                printD("Name \"", sanitizedTitle, "\", YouTube ID \"", remoteId, "\"", color = BashColor.WARNING, debug = self.settings.debug)
-                printD("Break due to takeNewOnly and stream.video_id in streamSource.lastFetchedIds", color = BashColor.WARNING, debug = self.settings.debug)
+                logger.debug("Name \"%s\", YouTube ID \"%s\"", sanitizedTitle, remoteId)
+                logger.debug("Break due to takeNewOnly and stream.video_id in streamSource.lastFetchedIds")
                 break
             
             queueStream = QueueStream(name = sanitizedTitle, 
@@ -263,7 +266,7 @@ class FetchService():
         document = None
 
         if(httpRequest.status_code != 200):
-            printS("Channel \"", streamSource.name, "\" (URL: ", streamSource.uri, ") could not be fetched, the connection likely timed out. Try again later", color = BashColor.WARNING)
+            logger.warning("Channel %s (URL: %s) could not be fetched, the connection likely timed out. Try again later", streamSource.name, streamSource.uri)
             return emptyReturn
 
         try:
@@ -271,15 +274,15 @@ class FetchService():
             html = br.response().read()
             document = BeautifulSoup(html, 'html.parser')
         except Exception:
-            printS("Channel \"", streamSource.name, "\" (URL: ", streamSource.uri, ") could not be found or is not valid. Please remove it and add it back.", color = BashColor.FAIL)
+            logger.error("Channel %s (URL: %s) could not be found or is not valid. Please remove it and add it back.", streamSource.name, streamSource.uri)
             return emptyReturn
 
         # Privacy statement, can't continue
         if(document.find_all("form", {"action": "https://consent.youtube.com/save"})):
-            printS("Google/YouTube wants to use cookies and trackers. This was not an expected outcome.", color = BashColor.WARNING)
+            logger.warning("Google/YouTube wants to use cookies and trackers. This was not an expected outcome.")
             return emptyReturn
 
-        printS(f"Fetching videos from {streamSource.name}...")
+        logger.info("Fetching videos from %s...", streamSource.name)
         streams = None
         videosScript = document.find(lambda tag:tag.name=="script" and "ytInitialData" in tag.text).text
         
@@ -294,19 +297,19 @@ class FetchService():
             jsonMatches = videoRenderer.find(videosJson)
             streams = [_.value for _ in jsonMatches][0:batchSize]
         except Exception:
-            printS(f"Could not find any videos for channel {streamSource.name}.", color = BashColor.WARNING)
+            logger.warning("Could not find any videos for channel %s.", streamSource.name)
             return emptyReturn
 
         if(len(streams) < 1):
-            printS(f"Channel {streamSource.name} has no videos.", color = BashColor.FAIL)
+            logger.warning("Channel %s has no videos.", streamSource.name)
             return emptyReturn
 
         newStreams = []
         lastStreamId = videoId.find(videosJson)[0].value
         if(takeNewOnly and lastStreamId in streamSource.lastFetchedIds):
             lastStreamTitle = sanitize(title.find(videosJson)[0].value)
-            printD("Last video fetched: \"", lastStreamTitle, "\", YouTube ID \"", lastStreamId, "\"", color = BashColor.WARNING, debug = self.settings.debug)
-            printD("Return due to takeNewOnly and takeAfter == None and lastStreamId in streamSource.lastFetchedIds", color = BashColor.WARNING, debug = self.settings.debug)
+            logger.debug("Last video fetched: \"%s\", YouTube ID \"%s\"", lastStreamTitle, lastStreamId)
+            logger.debug("Return due to takeNewOnly and takeAfter == None and lastStreamId in streamSource.lastFetchedIds")
             return emptyReturn
         
         for i, stream in enumerate(streams):
@@ -315,11 +318,11 @@ class FetchService():
             link = "https://www.youtube.com/watch?v=" + id
             
             if(takeNewOnly and id in streamSource.lastFetchedIds):
-                printD("Name \"", sanitizedTitle, "\", YouTube ID \"", id, "\"", color = BashColor.WARNING, debug = self.settings.debug)
-                printD("Break due to takeNewOnly and id in streamSource.lastFetchedIds", color = BashColor.WARNING, debug = self.settings.debug)
+                logger.debug("Name \"%s\", YouTube ID \"%s\"", sanitizedTitle, id)
+                logger.debug("Break due to takeNewOnly and id in streamSource.lastFetchedIds")
                 break
             elif(i > batchSize):
-                printD("Beak due to i > batchSize", color = BashColor.WARNING, debug = self.settings.debug)
+                logger.debug("Beak due to i > batchSize")
                 break
 
             queueStream = QueueStream(name = sanitizedTitle, 
@@ -363,27 +366,27 @@ class FetchService():
         document = None
         
         if(rssRequest.status_code != 200): # TODO code might be 200 with empty content or "oops nothing here". Test when Odysee is down next and update this
-            printS("Channel \"", streamSource.name, "\" (URL: ", streamSource.uri, ") could not be fetched, the connection likely timed out. Try again later", color = BashColor.FAIL)
+            logger.error("Channel %s (URL: %s) could not be fetched, the connection likely timed out. Try again later", streamSource.name, streamSource.uri)
             return emptyReturn
         
         try:
             document = parseString(xml)
         except Exception:
-            printS("Channel \"", streamSource.name, "\" (URL: ", streamSource.uri, ") could not be found or is not valid. Please remove it and add it back.", color = BashColor.FAIL)
+            logger.error("Channel %s (URL: %s) could not be found or is not valid. Please remove it and add it back.", streamSource.name, streamSource.uri)
             return emptyReturn
 
         streams = document.getElementsByTagName("item")
-        printS(f"Fetching videos from {streamSource.name}...")
+        logger.info("Fetching videos from %s...", streamSource.name)
         if(len(streams) < 1):
-            printS(f"Channel {streamSource.name} has no videos.", color = BashColor.FAIL)
+            logger.warning("Channel %s has no videos.", streamSource.name)
             return emptyReturn
 
         newStreams = []
         lastStreamTitle = sanitize(streams[0].getElementsByTagName("title")[0].firstChild.nodeValue)
         lastStreamId = streams[0].getElementsByTagName("link")[0].firstChild.nodeValue.split(":")[-1]
         if(takeNewOnly and takeAfter == None and lastStreamId in streamSource.lastFetchedIds):
-            printD("Last video fetched: \"", lastStreamTitle, "\", Odysee ID \"", lastStreamId, "\"", color = BashColor.WARNING, debug = self.settings.debug)
-            printD("Return due to takeNewOnly and takeAfter == None and lastStreamId in streamSource.lastFetchedIds", color = BashColor.WARNING, debug = self.settings.debug)
+            logger.debug("Last video fetched: \"%s\", Odysee ID \"%s\"", lastStreamTitle, lastStreamId)
+            logger.debug("Return due to takeNewOnly and takeAfter == None and lastStreamId in streamSource.lastFetchedIds")
             return emptyReturn
         
         for i, stream in enumerate(streams):
@@ -396,17 +399,17 @@ class FetchService():
             thumbnailUrl = thumbnailNodes[0].getAttribute("href") if thumbnailNodes else None
             
             if(takeNewOnly and videoGuid in streamSource.lastFetchedIds):
-                printD("Name \"", title, "\", Odysee ID \"", videoGuid, "\"", color = BashColor.WARNING, debug = self.settings.debug)
-                printD("Break due to takeNewOnly and videoGuid in streamSource.lastFetchedIds", color = BashColor.WARNING, debug = self.settings.debug)
+                logger.debug("Name \"%s\", Odysee ID \"%s\"", title, videoGuid)
+                logger.debug("Break due to takeNewOnly and videoGuid in streamSource.lastFetchedIds")
                 break
             elif(not takeNewOnly and takeAfter != None and pubDate < takeAfter):
-                printD("Break due to not takeNewOnly and takeAfter != None and pubDate < takeAfter", color = BashColor.WARNING, debug = self.settings.debug)
+                logger.debug("Break due to not takeNewOnly and takeAfter != None and pubDate < takeAfter")
                 break
             elif(not takeNewOnly and takeBefore != None and pubDate > takeBefore):
-                printD("Continue due to not takeNewOnly and takeBefore != None and pubDate > takeBefore", color = BashColor.WARNING, debug = self.settings.debug)
+                logger.debug("Continue due to not takeNewOnly and takeBefore != None and pubDate > takeBefore")
                 continue
             elif(i > batchSize):
-                printD("Beak due to i > batchSize", color = BashColor.WARNING, debug = self.settings.debug)
+                logger.debug("Beak due to i > batchSize")
                 break
 
             queueStream = QueueStream(name = title, 
@@ -453,18 +456,18 @@ class FetchService():
             html = br.response().read()
             document = BeautifulSoup(html, 'html.parser')
         except Exception:
-            printS("Channel \"", streamSource.name, "\" (URL: ", streamSource.uri, ") could not be found or is not valid. Please remove it and add it back.", color = BashColor.FAIL)
+            logger.error("Channel %s (URL: %s) could not be found or is not valid. Please remove it and add it back.", streamSource.name, streamSource.uri)
             return emptyReturn
 
         # video-listing-entry -> video-item--a -> href + video-item--duration / video-item--info -> video-item--title
-        printS(f"Fetching videos from {streamSource.name}...")
+        logger.info("Fetching videos from %s...", streamSource.name)
         entries = document.select(".video-listing-entry")
         if(len(entries) == 0):
-            printS(f"Could not find any videos for channel {streamSource.name}.", color = BashColor.WARNING)
+            logger.warning("Could not find any videos for channel %s.", streamSource.name)
             return emptyReturn
 
         if(len(entries) < 1):
-            printS(f"Channel {streamSource.name} has no videos.", color = BashColor.FAIL)
+            logger.warning("Channel %s has no videos.", streamSource.name)
             return emptyReturn
 
         newStreams = []
@@ -473,8 +476,8 @@ class FetchService():
         if(takeNewOnly and lastStreamId in streamSource.lastFetchedIds):
             title = lastStream.find("h3", {"class": "video-item--title"}).text
             sanitizedTitle = sanitize(title)
-            printD("Last video fetched: \"", sanitizedTitle, "\", YouTube ID \"", lastStreamId, "\"", color = BashColor.WARNING, debug = self.settings.debug)
-            printD("Return due to takeNewOnly and takeAfter == None and lastStreamId in streamSource.lastFetchedIds", color = BashColor.WARNING, debug = self.settings.debug)
+            logger.debug("Last video fetched: \"%s\", YouTube ID \"%s\"", sanitizedTitle, lastStreamId)
+            logger.debug("Return due to takeNewOnly and takeAfter == None and lastStreamId in streamSource.lastFetchedIds")
             return emptyReturn
                 
         entries.reverse()
@@ -487,11 +490,11 @@ class FetchService():
             link = "https://rumble.com" + id
             
             if(takeNewOnly and id in streamSource.lastFetchedIds):
-                printD("Name \"", sanitizedTitle, "\", Rumble ID \"", id, "\"", color = BashColor.WARNING, debug = self.settings.debug)
-                printD("Break due to takeNewOnly and id in streamSource.lastFetchedIds", color = BashColor.WARNING, debug = self.settings.debug)
+                logger.debug("Name \"%s\", Rumble ID \"%s\"", sanitizedTitle, id)
+                logger.debug("Break due to takeNewOnly and id in streamSource.lastFetchedIds")
                 break
             elif(i > batchSize):
-                printD("Beak due to i > batchSize", color = BashColor.WARNING, debug = self.settings.debug)
+                logger.debug("Beak due to i > batchSize")
                 break
 
             queueStream = QueueStream(name = sanitizedTitle, 

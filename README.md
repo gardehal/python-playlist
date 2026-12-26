@@ -21,6 +21,9 @@ Program for queueing and playing videos from list or from sources like channels 
     - Change the values to your liking:
       - Boolean values must be exactly `True` or `False` (case-sensitive, quotes optional). Any other value, such as `true`, `1` or `0`, is treated as `False`.
       - Paths should be absolute, otherwise they will only work from that relative folder.
+      - LOG_LEVEL sets the logging level: `DEBUG`, `INFO` (default), `WARNING` or `ERROR`. Any other value falls back to `INFO` with a warning.
+      - LOG_DIR_PATH is where a daily `<date>.log` file is written. Leave blank to log to the console only.
+      - DEBUG is a separate on/off switch for extra debug details (stack traces, grdUtil debug output). It does not control logging.
       - BROWSER_NAME is just a short hand name for your browser, compatible with the start Windows CLI command, "chrome", "firefox", "msedge", "vivaldi" etc.
 
 ## Help

@@ -73,6 +73,7 @@ class FetchPlaylistFromSourcesUseCase:
             self._stream_source_repository.save(source)
 
             added = self._add_streams(playlist, fetched)
+            logger.info("Fetched %s: %d new, %d added to playlist %s.", source.name, len(fetched), len(added), playlist.name)
             if added:
                 playlist.updated = getDateTime()
                 self._playlist_repository.save(playlist)
@@ -185,7 +186,7 @@ class FetchPlaylistFromSourcesUseCase:
         for stream in fetched:
             if checker is not None:
                 if checker.is_duplicate(stream):
-                    logger.warning("%s is already in playlist %s, skipped.", stream.name, playlist.name)
+                    logger.info("%s is already in playlist %s, skipped.", stream.name, playlist.name)
                     continue
                 checker.register(stream)
 

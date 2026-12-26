@@ -1,6 +1,9 @@
+import logging
 from typing import Optional
 from ports.playlist_repository import PlaylistRepository
 from exceptions.domain_exceptions import PlaylistNotFoundError
+
+logger = logging.getLogger(__name__)
 
 class DeletePlaylistUseCase:
     """
@@ -19,6 +22,8 @@ class DeletePlaylistUseCase:
         """
         playlist = self._playlist_repository.get_by_id(playlist_id)
         if not playlist:
+            logger.warning("Delete playlist failed: ID %s not found.", playlist_id)
             raise PlaylistNotFoundError(f"Playlist with ID {playlist_id} not found.")
-            
+
         self._playlist_repository.delete(playlist_id)
+        logger.info("Deleted playlist %s (ID %s).", playlist.name, playlist_id)

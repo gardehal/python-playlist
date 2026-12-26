@@ -1,4 +1,8 @@
+import logging
+
 from ports.queue_stream_repository import QueueStreamRepository
+
+logger = logging.getLogger(__name__)
 
 class DeleteQueueStreamUseCase:
     """
@@ -13,3 +17,4 @@ class DeleteQueueStreamUseCase:
         Executes the logic to delete a queue stream.
         """
         self._queue_stream_repository.delete(queue_stream_id)
+        logger.info("Deleted queue stream ID %s.", queue_stream_id)

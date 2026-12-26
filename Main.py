@@ -14,6 +14,7 @@ from grdUtil.FileUtil import makeFiles
 from grdUtil.InputUtil import getIdsFromInput
 from grdUtil.PrintUtil import printLists, printS
 from grdUtil.StaticUtil import StaticUtil
+from infrastructure.logging_setup import setupLogging
 
 
 class MainRefactor:
@@ -28,6 +29,7 @@ class MainRefactor:
         self.application = composition_root or CompositionRoot()
         self.settings = settings or Settings()
         self.commands = commands or Commands()
+        setupLogging(self.settings.logLevel, self.settings.logDirPath, self.settings.invalidLogLevel)
 
     def run(self, argv: Optional[Sequence[str]] = None) -> None:
         makeFiles(self.settings.watchedLogFilepath)

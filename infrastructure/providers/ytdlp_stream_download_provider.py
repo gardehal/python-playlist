@@ -1,3 +1,4 @@
+import logging
 import os
 import shutil
 from typing import Optional
@@ -12,6 +13,8 @@ from werkzeug.utils import secure_filename
 
 from ports.stream_download_provider import AudioDownloadMetadata, StreamDownloadProvider
 from Settings import Settings
+
+logger = logging.getLogger(__name__)
 
 
 class YtDlpStreamDownloadProvider(StreamDownloadProvider):
@@ -85,6 +88,7 @@ class YtDlpStreamDownloadProvider(StreamDownloadProvider):
         except yt_dlp.utils.DownloadError as error:
             error_text = str(error)
             if "403" in error_text or "Forbidden" in error_text:
+                logger.warning("yt-dlp got HTTP 403 for '%s', retrying with fallback format.", title)
                 fallback_options = dict(options)
                 fallback_options["format"] = "18/bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best"
                 try:

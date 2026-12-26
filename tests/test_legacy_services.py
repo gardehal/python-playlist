@@ -69,7 +69,7 @@ class PlaylistServiceMoveAndDeleteTests(unittest.TestCase):
     def test_move_stream_same_index_is_noop_success(self):
         module, service, playlist = self.make_service(["a", "b"])
 
-        with patch.object(module, "printD"):
+        with self.assertLogs(module.logger, level="DEBUG"):
             self.assertTrue(service.moveStream("playlist", 1, 1))
 
         self.assertEqual(playlist.streamIds, ["a", "b"])

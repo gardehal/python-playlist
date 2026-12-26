@@ -1,11 +1,12 @@
 import re
+import logging
 from typing import Dict, List
 
 import mechanize
 import yt_dlp
 from grdUtil.BashColor import BashColor
 from grdUtil.InputUtil import sanitize
-from grdUtil.PrintUtil import printD, printS
+from grdUtil.PrintUtil import printS
 
 from enums.StreamSourceType import StreamSourceType, StreamSourceTypeUtil
 from model.Playlist import Playlist
@@ -15,6 +16,8 @@ from services.PlaylistService import PlaylistService
 from services.QueueStreamService import QueueStreamService
 from services.StreamSourceService import StreamSourceService
 from Settings import Settings
+
+logger = logging.getLogger(__name__)
 
 
 class SharedService():
@@ -38,12 +41,12 @@ class SharedService():
         title = None
         try:
             if(StreamSourceTypeUtil.strToStreamSourceType(url) == StreamSourceType.YOUTUBE and not isYouTubeChannel):
-                printD("Getting title from yt-dlp.", color = BashColor.WARNING, debug = self.settings.debug)
+                logger.debug("Getting title from yt-dlp.")
                 with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "skip_download": True}) as ydl:
                     info = ydl.extract_info(url, download=False)
                 title = info.get("title")
             else:
-                printD("Getting title from mechanize.", color = BashColor.WARNING, debug = self.settings.debug)
+                logger.debug("Getting title from mechanize.")
                 try:
                     br = mechanize.Browser()
                     br.set_handle_robots(False)
@@ -52,10 +55,10 @@ class SharedService():
                     title = br.title()
                     br.close()
                 except Exception as e:
-                    printS(f"Could not fetch name from URL {url}:\n{e}", color = BashColor.FAIL)
+                    logger.warning("Could not fetch name from URL %s: %s", url, e)
                     return None
         except Exception:
-            printS(f"Could not get name from source, please try again.", color = BashColor.FAIL)
+            logger.error("Could not get name from source %s, please try again.", url)
             return None
 
         return sanitize(title).strip()
@@ -112,7 +115,7 @@ class SharedService():
                     playlist.streamIds.remove(stream.id)
                 result = self.playlistService.update(playlist)
                 if(not result):
-                    printD("failed to update Playlist \"", playlist.name, "\".", color = BashColor.WARNING, debug = self.settings.debug)
+                    logger.warning("Failed to update Playlist \"%s\".", playlist.name)
                     return False
                     
         return True

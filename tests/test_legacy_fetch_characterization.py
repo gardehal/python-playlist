@@ -149,9 +149,7 @@ class LegacyFetchCharacterizationTests(unittest.TestCase):
 
         service.fetchDirectory = fetch_directory
         fetch_time = datetime(2026, 12, 1)
-        with patch.object(module, "getDateTime", return_value=fetch_time), \
-             patch.object(module, "printS"), \
-             patch.object(module, "printD"):
+        with patch.object(module, "getDateTime", return_value=fetch_time):
             result = service.fetch(playlist.id, batchSize=10, takeNewOnly=True)
 
         self.assertEqual(result, [first_stream, second_stream])
@@ -205,9 +203,7 @@ class LegacyFetchCharacterizationTests(unittest.TestCase):
                 self.download = download
                 return info
 
-        with patch.object(module.yt_dlp, "YoutubeDL", FakeYoutubeDL), \
-             patch.object(module, "printS"), \
-             patch.object(module, "printD"):
+        with patch.object(module.yt_dlp, "YoutubeDL", FakeYoutubeDL):
             streams = service.fetchYoutubeYdl(source, batchSize=4, takeNewOnly=True)
 
         self.assertEqual([stream.remoteId for stream in streams], ["newer", "newest"])
@@ -238,8 +234,7 @@ class LegacyFetchCharacterizationTests(unittest.TestCase):
         service.update = lambda updated_playlist: updated_playlist
         service.log = SimpleNamespace(logAsText=Mock())
 
-        with patch.object(module, "getDateTime", return_value=datetime(2026, 12, 2)), \
-             patch.object(module, "printS"):
+        with patch.object(module, "getDateTime", return_value=datetime(2026, 12, 2)):
             result = service.addStreams(
                 playlist.id,
                 [duplicate_uri, duplicate_name, unique],
@@ -264,9 +259,8 @@ class LegacyFetchCharacterizationTests(unittest.TestCase):
         service.fetchDirectory = lambda stream_source, *args: [
             QueueStream(name="Fetched", uri="C:/media/fetched.mp4", id="fetched")
         ]
-        with patch.object(module, "printS"), patch.object(module, "printD"):
-            with self.assertRaises(TypeError):
-                service.fetch(playlist.id, batchSize=1, takeNewOnly=True)
+        with self.assertRaises(TypeError):
+            service.fetch(playlist.id, batchSize=1, takeNewOnly=True)
 
 
 if __name__ == "__main__":

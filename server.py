@@ -18,6 +18,7 @@ from forms.YoutubePlaylistForm import *
 
 from Settings import *
 from composition_root import CompositionRoot
+from infrastructure.logging_setup import setupLogging
 from exceptions.domain_exceptions import StreamSourceError
 from enums.StreamSourceType import StreamSourceType
 
@@ -26,6 +27,7 @@ csrf = CSRFProtect(app)
 app.secret_key = "foo"# TODO, add to settings
 bootstrap = Bootstrap5(app)
 settings = Settings()
+setupLogging(settings.logLevel, settings.logDirPath, settings.invalidLogLevel)
 
 @app.context_processor
 def injectDebugTools():
@@ -202,8 +204,8 @@ DEBUG_LOG_TAIL_LINES = 200
 def debugLogs():
     if not settings.debugTools:
         abort(404)
-    # grdUtil writes today's log to <logDirPath>/<YYYY-MM-DD>.md.
-    filename = date.today().isoformat() + ".md"
+    # Today's log is written by setupLogging to <logDirPath>/<YYYY-MM-DD>.log.
+    filename = date.today().isoformat() + ".log"
     content = None
     if settings.logDirPath:
         filepath = os.path.join(settings.logDirPath, filename)

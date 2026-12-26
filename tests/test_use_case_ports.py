@@ -57,6 +57,10 @@ from enums.CommandHitValues import CommandHitValues
 from enums.StreamSourceType import StreamSourceType
 from Main import MainRefactor
 
+# Tests import server, which configures logging from the environment: no log file, errors only.
+os.environ["LOG_DIR_PATH"] = ""
+os.environ["LOG_LEVEL"] = "ERROR"
+
 
 class QueueStreamRepositoryStub(QueueStreamRepository):
     def __init__(self):
@@ -1092,7 +1096,7 @@ class MainRefactorTests(unittest.TestCase):
             stream_source_repository=StreamSourceRepositoryStub(),
             external_stream_provider=YoutubePlaylistProviderStub({"entries": []}),
         )
-        settings = SimpleNamespace(watchedLogFilepath=None, debug=False)
+        settings = SimpleNamespace(watchedLogFilepath=None, debug=False, logDirPath=None, logLevel="ERROR", invalidLogLevel=None)
         main = MainRefactor(composition_root, settings)
         result = SimpleNamespace(
             commandHitValue=CommandHitValues.ADD_PLAYLIST,
@@ -1131,7 +1135,7 @@ class MainRefactorTests(unittest.TestCase):
                 or SimpleNamespace(downloaded_count=0, skipped_count=0, failed_count=0)
             )
         )
-        main = MainRefactor(composition_root, SimpleNamespace(watchedLogFilepath=None, debug=False))
+        main = MainRefactor(composition_root, SimpleNamespace(watchedLogFilepath=None, debug=False, logDirPath=None, logLevel="ERROR", invalidLogLevel=None))
         arguments = {
             main.commands.playlistIdsArgumentName: [playlist.id],
             main.commands.directoryNameArgumentName: None,
@@ -2694,7 +2698,7 @@ class DebugLogRouteTests(unittest.TestCase):
         self.server = server_refactor
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.logFile = os.path.join(self.temp.name, date.today().isoformat() + ".md")
+        self.logFile = os.path.join(self.temp.name, date.today().isoformat() + ".log")
         self.settings_patch = patch.multiple(server_refactor.settings, logDirPath=self.temp.name, debugTools=True)
         self.settings_patch.start()
         self.addCleanup(self.settings_patch.stop)

@@ -1,8 +1,9 @@
+import logging
 from typing import Dict, List
 
 from grdException.ArgumentException import ArgumentException
 from grdUtil.BashColor import BashColor
-from grdUtil.PrintUtil import printD, printLists, printS
+from grdUtil.PrintUtil import printLists, printS
 from grdUtil.StaticUtil import StaticUtil
 from model.Playlist import Playlist
 from model.PlaylistDetailed import PlaylistDetailed
@@ -17,6 +18,8 @@ from services.SharedService import SharedService
 from services.StreamSourceService import StreamSourceService
 from Settings import Settings
 import copy
+
+logger = logging.getLogger(__name__)
 
 
 class SharedCliController():
@@ -175,7 +178,7 @@ class SharedCliController():
         """
         
         if(playlistId == None):
-            printD("Missing input: playlistId", color = BashColor.WARNING, debug = self.settings.debug)
+            logger.warning("Missing input: playlistId")
             return None
         
         data = self.fetchService.prepareReset(playlistId, includeSoftDeleted)

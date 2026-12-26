@@ -58,6 +58,11 @@ It should not be used as a log of every session or minor change. Entries should 
 ## Testing
 - [2026-12-22] Run the suite with `python -m unittest discover -s tests -p "test*.py"`. `python -m unittest tests.test_use_case_ports` fails with ModuleNotFoundError. In PowerShell the exit code is 1 from a grdUtil `utcnow` DeprecationWarning on stderr; the `OK` line is the real result.
 
+## Logging
+- [2026-12-25] Application logging uses stdlib `logging` set up in `infrastructure/logging_setup.py` (`setupLogging`), called from `server.py` and `Main.py`. Level comes from `LOG_LEVEL` via `Settings.logLevel`. `DEBUG` is a separate boolean and does not control logging.
+- [2026-12-25] `printS` stays for CLI result messages in `Main.py` and `controllers/`. `printD` is removed; its calls are `logger.debug`. `grdUtil` stays as a dependency for its other utilities.
+- [2026-12-25] Tests that import `server.py` must set `LOG_DIR_PATH=""` and `LOG_LEVEL=ERROR` first, or they write `<date>.log` into the repo and print to stderr.
+
 ## Frontend
 ### Colors & Design System
 - [2026-10-04] CSS variables with semantic color names: Onyx (#070D0B), Silver (#B5B5B5), Evergreen (#013D33), Jungle Teal (#02866F), Gold (#D4AF37), and Platinum (#EBEBEB).

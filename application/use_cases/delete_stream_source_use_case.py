@@ -1,5 +1,9 @@
+import logging
+
 from ports.stream_source_repository import StreamSourceRepository
 from exceptions.domain_exceptions import StreamSourceError
+
+logger = logging.getLogger(__name__)
 
 class DeleteStreamSourceUseCase:
     """
@@ -18,6 +22,8 @@ class DeleteStreamSourceUseCase:
         """
         source = self._stream_source_repository.get_by_id(stream_source_id)
         if not source:
+            logger.warning("Delete stream source failed: ID %s not found.", stream_source_id)
             raise StreamSourceError(f"StreamSource with ID {stream_source_id} not found.")
-            
+
         self._stream_source_repository.delete(stream_source_id)
+        logger.info("Deleted stream source %s (ID %s).", source.name, stream_source_id)

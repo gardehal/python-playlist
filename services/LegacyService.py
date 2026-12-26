@@ -1,15 +1,17 @@
+import logging
 import os
 import random
 import re
 from typing import List, Pattern
 
-from grdUtil.BashColor import BashColor
-from grdUtil.PrintUtil import printD, printStack
+from grdUtil.PrintUtil import printStack
 from Settings import Settings
 
 from services.PlaylistService import PlaylistService
 from services.QueueStreamService import QueueStreamService
 from services.StreamSourceService import StreamSourceService
+
+logger = logging.getLogger(__name__)
 
 
 class LegacyService():
@@ -75,7 +77,7 @@ class LegacyService():
                     break
             
             id = all[index].id
-            printD("Checking ", (i+1), "/", nChecks, ": ", id, color = BashColor.WARNING, debug = self.settings.debug)
+            logger.debug("Checking %s/%s: %s", i + 1, nChecks, id)
             with open(self.getFilePath(id), "r") as file:
                 content = file.read()
                 if(re.search(self.lastFetchedIdRegex, content)):

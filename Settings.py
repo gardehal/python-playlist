@@ -2,13 +2,19 @@ import os
 import shutil
 
 from dotenv import load_dotenv
+from grdUtil.BashColor import BashColor
 from grdUtil.PrintUtil import asTable, printS
+from grdUtil.StrUtil import joinAsString
 
 load_dotenv()
+
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 
 class Settings():
     debug: bool = None
     debugTools: bool = None
+    logLevel: str = None
+    invalidLogLevel: str = None
     localStoragePath: str = None
     logWatched: str = None
     downloadWebStreams: bool = None
@@ -37,6 +43,9 @@ class Settings():
         self.playedAlwaysWatched = os.environ.get("PLAYED_ALWAYS_WATCHED") == "True"
         self.watchedLogFilepath = os.environ.get("WATCHED_LOG_FILEPATH")
         self.logDirPath = os.environ.get("LOG_DIR_PATH")
+        rawLogLevel = os.environ.get("LOG_LEVEL", "INFO").upper()
+        self.logLevel = rawLogLevel if rawLogLevel in LOG_LEVELS else "INFO"
+        self.invalidLogLevel = None if rawLogLevel in LOG_LEVELS else rawLogLevel
         self.browserName = os.environ.get("BROWSE_NAME")
         self.fetchLimitSingleSource =  int(os.environ.get("FETCH_LIMIT_SINGLE_SOURCE"))
         self.inputDatetimeFormat =  os.environ.get("INPUT_DATETIME_FORMAT")
@@ -59,6 +68,7 @@ class Settings():
                "\n", "PLAYED_ALWAYS_WATCHED: ", self.playedAlwaysWatched,
                "\n", "WATCHED_LOG_FILEPATH: ", self.watchedLogFilepath,
                "\n", "LOG_DIR_PATH: ", self.logDirPath,
+               "\n", "LOG_LEVEL: ", self.logLevel,
                "\n", "BROWSE_NAME: ", self.browserName,
                "\n", "FETCH_LIMIT_SINGLE_SOURCE: ", self.fetchLimitSingleSource,
                "\n", "INPUT_DATETIME_FORMAT: ", self.inputDatetimeFormat,
@@ -81,6 +91,7 @@ class Settings():
             "PLAYED_ALWAYS_WATCHED", 
             "WATCHED_LOG_FILEPATH", 
             "LOG_DIR_PATH", 
+            "LOG_LEVEL", 
             "BROWSE_NAME", 
             "FETCH_LIMIT_SINGLE_SOURCE", 
             "INPUT_DATETIME_FORMAT", 
@@ -94,6 +105,7 @@ class Settings():
             self.playedAlwaysWatched,
             self.watchedLogFilepath,
             self.logDirPath,
+            self.logLevel,
             self.browserName,
             self.fetchLimitSingleSource,
             self.inputDatetimeFormat,

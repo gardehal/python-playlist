@@ -67,6 +67,7 @@ class PlaylistService(BaseService[T]):
         for stream in streams:            
             if(not playlist.allowDuplicates and (stream.uri in playlistStreamUris or stream.name in playlistStreamNames)):
                 self.log.logAsText(f"addStreams - Attempted to add stream {stream.uri} but Playlist with ID {playlistId} does not allow duplicates.", logLevel = LogLevel.VERBOSE)
+                logger.warning("%s / %s already exists in playlist %s and duplicates are disabled.", stream.name, stream.uri, playlist.name)
                 printS("\"", stream.name, "\" / ", stream.uri, " already exists in Playlist \"", playlist.name, "\" and allow duplicates for this Playlist is disabled.", color = BashColor.WARNING)
                 continue
 
@@ -189,9 +190,11 @@ class PlaylistService(BaseService[T]):
             logger.debug("Index from and to were the same. No update needed.")
             return True
         if(fromIndex < 0 or fromIndex >= ListLength):
+            logger.warning("Index to move from (%s) was out of range.", fromIndex)
             printS("Index to move from (", fromIndex, ") was out or range.", color=BashColor.WARNING)
             return False
         if(toIndex < 0 or toIndex >= ListLength):
+            logger.warning("Index to move to (%s) was out of range.", toIndex)
             printS("Index to move to (", toIndex, ") was out or range.", color=BashColor.WARNING)
             return False
 
@@ -229,11 +232,13 @@ class PlaylistService(BaseService[T]):
         added = []
         for source in streamSources:
             if(not playlist.allowDuplicates and (source.uri in playlistStreamSourceUris or source.name in playlistStreamSourceNames)):
+                logger.warning("%s / %s already exists in playlist %s and duplicates are disabled.", source.name, source.uri, playlist.name)
                 printS("\"", source.name, "\" / ", source.uri, " already exists in Playlist \"", playlist.name, "\" and allow duplicates for this Playlist is disabled.", color = BashColor.WARNING)
                 continue
 
             addResult = self.streamSourceService.add(source)            
             if(addResult == None):
+                logger.warning("%s could not be added.", source.name)
                 printS("\"", source.name, "\" could not be added.", color = BashColor.FAIL)
                 continue
 
@@ -438,6 +443,7 @@ class PlaylistService(BaseService[T]):
 
             for entry in info.get("entries", []):
                 if(not entry):
+                    logger.warning("addYouTubePlaylist: entry was not valid.")
                     printS("addYouTubePlaylist: entry was not valid", color = BashColor.FAIL)
                     continue
 
@@ -699,6 +705,7 @@ class PlaylistService(BaseService[T]):
         
         result = 0
                 
+        logger.info("Unwatching QueueStreams for %s.", playlist.name)
         printS("Unwatching QueueStreams for \"", playlist.name, "\"...")
         if(len(playlist.streamIds) == 0):
             printS("\tNo streams added yet.")
@@ -718,6 +725,7 @@ class PlaylistService(BaseService[T]):
             stream.watched = None
             self.queueStreamService.update(stream)
                 
+        logger.info("Unwatched %s stream(s) in %s.", result, playlist.name)
         printS("Updated ", result, " stream(s).", color = BashColor.GREEN)
         
         return result

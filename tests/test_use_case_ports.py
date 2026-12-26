@@ -2693,12 +2693,11 @@ class DebugRecordRouteTests(unittest.TestCase):
 class DebugLogRouteTests(unittest.TestCase):
     def setUp(self):
         import server as server_refactor
-        from datetime import date
 
         self.server = server_refactor
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.logFile = os.path.join(self.temp.name, date.today().isoformat() + ".log")
+        self.logFile = os.path.join(self.temp.name, server_refactor.logFileName())
         self.settings_patch = patch.multiple(server_refactor.settings, logDirPath=self.temp.name, debugTools=True)
         self.settings_patch.start()
         self.addCleanup(self.settings_patch.stop)

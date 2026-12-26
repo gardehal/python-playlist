@@ -1,4 +1,3 @@
-from typing import Optional
 from application.use_cases.playlist_duplicate_checker import PlaylistDuplicateChecker
 from ports.playlist_repository import PlaylistRepository
 from ports.queue_stream_repository import QueueStreamRepository

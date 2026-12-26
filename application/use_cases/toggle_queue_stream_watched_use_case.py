@@ -1,4 +1,3 @@
-from typing import Optional
 from ports.queue_stream_repository import QueueStreamRepository
 from model.QueueStream import QueueStream
 from grdUtil.DateTimeUtil import getDateTime

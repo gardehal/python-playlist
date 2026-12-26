@@ -59,9 +59,12 @@ It should not be used as a log of every session or minor change. Entries should 
 - [2026-12-22] Run the suite with `python -m unittest discover -s tests -p "test*.py"`. `python -m unittest tests.test_use_case_ports` fails with ModuleNotFoundError. In PowerShell the exit code is 1 from a grdUtil `utcnow` DeprecationWarning on stderr; the `OK` line is the real result.
 
 ## Logging
-- [2026-12-25] Application logging uses stdlib `logging` set up in `infrastructure/logging_setup.py` (`setupLogging`), called from `server.py` and `Main.py`. Level comes from `LOG_LEVEL` via `Settings.logLevel`. `DEBUG` is a separate boolean and does not control logging.
+- [2026-12-25] Application logging uses stdlib `logging` set up in `infrastructure/logging_setup.py` (`setupLogging`), called from `server.py` and `Main.py`. Level comes from `LOG_LEVEL` via `Settings.logLevel`. `DEBUG` is a separate boolean: it gates `BaseService`, `getIdsFromInput` and grdUtil stack traces, not the logging level.
 - [2026-12-25] `printS` stays for CLI result messages in `Main.py` and `controllers/`. `printD` is removed; its calls are `logger.debug`. `grdUtil` stays as a dependency for its other utilities.
 - [2026-12-25] Tests that import `server.py` must set `LOG_DIR_PATH=""` and `LOG_LEVEL=ERROR` first, or they write `<date>.log` into the repo and print to stderr.
+- [2026-12-26] Logger calls pass values as `%s` arguments, not f-strings (`services/PlaylistService.py`). The file log is named by `logFileName()` (monthly `<YYYY-MM>.log`), the single source for the name.
+- [2026-12-26] The watched-history log (`LOG_WATCHED`, `WATCHED_LOG_FILEPATH`) is not application logging and is currently broken (README Bugs). Do not route it through `setupLogging`.
+- [2026-12-26] grdutil 1.9.2 and 1.9.3 PyPI wheels contain only `dist-info` (no `grdUtil` package). Cause: `py-modules = []` in `python-packages/pyproject.toml` disabled setuptools package discovery. Use grdutil 1.9.4 or later.
 
 ## Frontend
 ### Colors & Design System

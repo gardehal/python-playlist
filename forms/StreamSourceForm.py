@@ -1,6 +1,6 @@
 from flask_wtf import FlaskForm
-from wtforms import StringField, IntegerField, BooleanField, SubmitField, SelectField
-from wtforms.validators import DataRequired, Length, NumberRange
+from wtforms import StringField, BooleanField, SubmitField, SelectField
+from wtforms.validators import DataRequired, Length
 
 class StreamSourceForm(FlaskForm):
     name = StringField("Name *", validators=[DataRequired(), Length(0, 200)])

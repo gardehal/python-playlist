@@ -76,6 +76,7 @@ class PlaybackService():
             return False
 
         if(len(playlist.streamIds) == 0):
+            logger.info("No streams found in %s. Ending playback.", playlist.name)
             printS("No streams found in \"", playlist.name, "\". Ending playback.")
             return False
 
@@ -104,6 +105,7 @@ class PlaybackService():
         if(self.settings.playedAlwaysWatched):
             resultPrint = f", {playResult}/{len(playlist.streamIds)} QueueStreams watched"
             
+        logger.info("Playlist %s finished%s.", playlist.name, resultPrint)
         printS("Playlist \"", playlist.name, "\" finished", resultPrint, ".")
 
         if(repeatPlaylist):
@@ -125,6 +127,7 @@ class PlaybackService():
         
         nWatched = 0
         if(len(streams) == 0):
+            logger.info("Stream queue is empty.")
             printS("Stream queue is empty.", color = BashColor.OKGREEN)
             return nWatched
         
@@ -135,11 +138,13 @@ class PlaybackService():
             
             if(streamsToSkip > 0):
                 streamsToSkip = streamsToSkip - 1
+                logger.info("Skipping %s.", stream.name)
                 printS("Skipping \"", stream.name, "\".", color = BashColor.OKGREEN)
                 continue
             
             if(stream.watched != None and not playlist.playWatchedStreams):
                 checkLogsMessage = " Check your logs (" + self.settings.watchedLogFilepath + ") for date/time watched." if self.settings.logWatched else " Logging is disabled and date/time watched is not available."
+                logger.info("Stream %s (ID: %s) has been marked as watched.", stream.name, stream.id)
                 printS("Stream \"", stream.name, "\" (ID: ", stream.id, ") has been marked as watched.", checkLogsMessage, color = BashColor.WARNING)
                 continue
 
@@ -148,6 +153,7 @@ class PlaybackService():
                 subprocessStream = self.openQueueStreamBrowser(stream.uri)
             else:
                 # TODO
+                logger.warning("Non-web stream not supported, skipping %s.", stream.name)
                 printS("Non-web streams currently not supported, skipping video ", stream.name, color = BashColor.FAIL)
                 continue
 
@@ -156,6 +162,7 @@ class PlaybackService():
             printS("\tThis is the last stream in this playback, press enter to finish.", color = BashColor.WARNING, doPrint = ((i + 1) >= len(streams)))
             inputHandling = self.handlePlaybackInput(playlist, stream)
             if(inputHandling == 0):
+                logger.warning("An error occurred while parsing inputs.")
                 printS("An error occurred while parsing inputs.", color = BashColor.FAIL)
                 return False
             elif(inputHandling.code == 1):
@@ -181,6 +188,7 @@ class PlaybackService():
                 if(updateSuccess):
                     nWatched += 1
                 else:
+                    logger.warning("%s could not be updated as watched.", stream.name)
                     printS("\"", stream.name, "\" could not be updated as watched.", color=BashColor.ERROR)
             
             if(inputHandling.code == 4):
@@ -208,6 +216,7 @@ class PlaybackService():
             process = subprocess.Popen(startCommand, stdout=subprocess.PIPE, shell=True)
             return process
         except Exception as e:
+            logger.error("%s could not be opened: %s", url, e)
             printS(url, " could not be opened: ", str(e), color=BashColor.ERROR)
             return None
 
@@ -248,12 +257,14 @@ class PlaybackService():
                 if(len(nSkip) > 0 and isNumber(nSkip, intOnly = True)):
                     nSkipInt = int(nSkip)
                     if(nSkipInt <= 0):
+                        logger.warning("Cannot skip 0 or fewer streams.")
                         printS("Cannot not skip 0 or fewer streams.", color = BashColor.FAIL)
                         continue
                     
                     printS("Skipping ", nSkipInt, " stream(s)...", color = BashColor.OKGREEN)
                     return PlaybackInput(2, nSkipInt - 1)
                 else:
+                    logger.warning("Could not skip multiple streams, %s is not a number.", nSkip)
                     printS("Could not skip multiple streams, \"", nSkip, "\" is not a number.", color = BashColor.FAIL)
                     continue
             
@@ -284,6 +295,7 @@ class PlaybackService():
                         
                     printLists([data], [title])
                 else:
+                    logger.warning("No Playlists found.")
                     printS("No Playlists found.", color = BashColor.WARNING)
             
             elif(len(self.addToInputs) > 0 and " " in inputArgs and inputArgs.split(" ")[0] in self.addToInputs):
@@ -292,6 +304,7 @@ class PlaybackService():
                 if(len(crossAddPlaylistResult) > 0):
                     printS("\"", stream.name, "\" added to \"", crossAddPlaylistResult[0].name, "\".", color = BashColor.OKGREEN)
                 else:
+                    logger.warning("%s could not be added to any playlists.", stream.name)
                     printS("\"", stream.name, "\" could not be added to any playlists.", color = BashColor.FAIL)
                 
             elif(len(self.circumventRestricted) > 0 and inputArgs in self.circumventRestricted):
@@ -309,6 +322,7 @@ class PlaybackService():
                 printS(help)
                 
             else:
+                logger.warning("Argument(s) not recognized: %s", inputArgs)
                 printS("Argument(s) not recognized: \"", inputArgs, "\". Try \"help\" for help.", color = BashColor.WARNING)
             
         return PlaybackInput(0)
@@ -327,11 +341,13 @@ class PlaybackService():
         
         result = []
         if(len(idsIndices) < 1):
+            logger.warning("Missing arguments, cross-adding stream requires IDs of Playlists to add to.")
             printS("Missing arguments, cross-adding stream requires IDs of Playlists to add to.", color = BashColor.WARNING)
             return result
         
         ids = getIdsFromInput(idsIndices, self.playlistService.getAllIdsSorted(), self.playlistService.getAllSorted(), startAtZero = False, debug = self.settings.debug)
         if(len(ids) == 0):
+            logger.warning("Failed to add cross-add streams, missing playlistIds or indices.")
             printS("Failed to add cross-add streams, missing playlistIds or indices.", color = BashColor.WARNING)
             return result
         
@@ -385,6 +401,7 @@ class PlaybackService():
             return True
         else:
             sourceType = streamSourceType.name.capitalize()
+            logger.warning("No circumvent implemented for %s.", sourceType)
             printS("No circumvent implemented for ", sourceType, ".", color = BashColor.WARNING)
         
         return False

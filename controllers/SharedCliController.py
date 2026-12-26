@@ -8,7 +8,6 @@ from grdUtil.StaticUtil import StaticUtil
 from model.Playlist import Playlist
 from model.PlaylistDetailed import PlaylistDetailed
 from model.QueueStream import QueueStream
-from model.StreamSource import StreamSource
 from services.FetchService import FetchService
 from services.LegacyService import LegacyService
 from services.PlaybackService import PlaybackService

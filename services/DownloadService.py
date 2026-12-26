@@ -9,7 +9,7 @@ import mechanize
 import yt_dlp
 from jsonpath_ng import parse
 from mutagen.mp3 import MP3
-from mutagen.id3 import ID3, TIT2, TPE1, TALB
+from mutagen.id3 import ID3, TIT2, TPE1
 from bs4 import BeautifulSoup
 
 from grdException.ArgumentException import ArgumentException

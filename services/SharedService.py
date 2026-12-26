@@ -268,6 +268,7 @@ class SharedService():
                 data.playlists.append(entity)
         
         found = len(data.queueStreams) > 0 or len(data.streamSources) > 0 or len(data.playlists) > 0
+        logger.info("No results found.")
         printS("No results", color = BashColor.WARNING, doPrint = not found)
         
         return data 

@@ -1,5 +1,4 @@
 import logging
-from typing import Optional
 from ports.playlist_repository import PlaylistRepository
 from exceptions.domain_exceptions import PlaylistNotFoundError
 

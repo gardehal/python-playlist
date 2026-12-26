@@ -1,3 +1,4 @@
+import logging
 import os
 import sys
 import webbrowser
@@ -15,6 +16,8 @@ from grdUtil.InputUtil import getIdsFromInput
 from grdUtil.PrintUtil import printLists, printS
 from grdUtil.StaticUtil import StaticUtil
 from infrastructure.logging_setup import setupLogging
+
+logger = logging.getLogger(__name__)
 
 
 class MainRefactor:
@@ -63,6 +66,10 @@ class MainRefactor:
         if command == CommandHitValues.HELP:
             print(argumentor.getFormattedDescription())
         elif command == CommandHitValues.TEST:
+            logger.debug("TEST command: debug line")
+            logger.info("TEST command: info line")
+            logger.warning("TEST command: warning line")
+            logger.error("TEST command: error line")
             printS("Test")
         elif command == CommandHitValues.EDIT:
             playlist_id = self._resolve_playlist_ids(arguments[self.commands.playlistIdsArgumentName])[0]

@@ -5,11 +5,10 @@ import os
 import shutil
 import tempfile
 import unittest
-from datetime import date
 from unittest.mock import patch
 
 from Settings import Settings
-from infrastructure.logging_setup import setupLogging
+from infrastructure.logging_setup import logFileName, setupLogging
 
 
 class LogLevelSettingTests(unittest.TestCase):
@@ -52,14 +51,14 @@ class SetupLoggingTests(unittest.TestCase):
             root.removeHandler(handler)
         shutil.rmtree(self.logDir, ignore_errors=True)
 
-    def test_writes_daily_file_and_filters_below_level(self):
+    def test_writes_monthly_file_and_filters_below_level(self):
         with contextlib.redirect_stderr(io.StringIO()):
             setupLogging("WARNING", self.logDir)
 
         logging.getLogger("test.logging").info("hidden info line")
         logging.getLogger("test.logging").warning("visible warning line")
 
-        logFile = os.path.join(self.logDir, f"{date.today().isoformat()}.log")
+        logFile = os.path.join(self.logDir, logFileName())
         with open(logFile, encoding="utf-8") as file:
             content = file.read()
         self.assertIn("visible warning line", content)

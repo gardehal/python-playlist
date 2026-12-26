@@ -4,8 +4,6 @@ import threading
 import time
 import uuid
 from collections import deque
-from datetime import date
-
 from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, abort
 from flask_wtf import CSRFProtect
 from flask_wtf.csrf import generate_csrf
@@ -18,7 +16,7 @@ from forms.YoutubePlaylistForm import *
 
 from Settings import *
 from composition_root import CompositionRoot
-from infrastructure.logging_setup import setupLogging
+from infrastructure.logging_setup import logFileName, setupLogging
 from exceptions.domain_exceptions import StreamSourceError
 from enums.StreamSourceType import StreamSourceType
 
@@ -204,8 +202,8 @@ DEBUG_LOG_TAIL_LINES = 200
 def debugLogs():
     if not settings.debugTools:
         abort(404)
-    # Today's log is written by setupLogging to <logDirPath>/<YYYY-MM-DD>.log.
-    filename = date.today().isoformat() + ".log"
+    # This month's log is written by setupLogging to <logDirPath>/<YYYY-MM>.log.
+    filename = logFileName()
     content = None
     if settings.logDirPath:
         filepath = os.path.join(settings.logDirPath, filename)

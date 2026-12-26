@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List
 from ports.queue_stream_repository import QueueStreamRepository
 from model.QueueStream import QueueStream
 

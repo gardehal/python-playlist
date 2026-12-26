@@ -1,5 +1,4 @@
 # Manual debug probe, not a unit test. It hits YouTube over the network and is not collected by unittest discover.
-import yt_dlp
 from infrastructure.providers.youtube_provider import YoutubeProvider
 
 def test_download():
